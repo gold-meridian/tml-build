@@ -34,12 +34,6 @@ public static class VersionExecution
                 break;
         }
 
-        if (!cache.IsVersionKnown(version))
-        {
-            logger.Error($"Unknown tModLoader version: {version}");
-            return false;
-        }
-
         if (cache.IsVersionExtracted(version))
         {
             logger.Info($"Version is already cached: {version}");
@@ -105,12 +99,6 @@ public static class VersionExecution
                 }
 
                 break;
-        }
-
-        if (!cache.IsVersionKnown(version))
-        {
-            logger.Error($"Unknown tModLoader version: {version}");
-            return null;
         }
 
         if (!cache.IsVersionExtracted(version))

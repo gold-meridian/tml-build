@@ -16,7 +16,7 @@ public class VersionDownloadCommand : ICommand
 
     async ValueTask ICommand.ExecuteAsync(IConsole console)
     {
-        var cache = VersionManager.ReadOrCreateVersionCache(VersionManager.DefaultCacheDir);
+        var cache = VersionManager.ReadOrCreateVersionCache(VersionManager.DefaultCacheDir, Version.ToLowerInvariant(), new Logger(console));
         var result = await VersionExecution.DownloadVersionAsync(cache, Version, new Logger(console));
         Environment.ExitCode = result ? 0 : 1;
     }

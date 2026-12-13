@@ -33,6 +33,9 @@ public sealed class TmlRestoreTask : BaseTask
     [Required]
     public required string AliasPropsFile { get; set; }
 
+    [Output]
+    public string? ResolvedVersion { get; private set; }
+
     protected override bool Run()
     {
         Log.LogMessage(
@@ -44,7 +47,7 @@ public sealed class TmlRestoreTask : BaseTask
         // Ensure the feed directory exists so NuGet doesn't reject the source.
         Directory.CreateDirectory(FeedDir);
 
-        var cache = VersionManager.ReadOrCreateVersionCache(CacheDir);
+        var cache = VersionManager.ReadOrCreateVersionCache(CacheDir, TmlVersion, new Logger(Log));
 
         // Always refresh alias props.  Steam/dev paths may have changed, and
         // the stable/preview pointers may have been updated by the cache
@@ -73,7 +76,8 @@ public sealed class TmlRestoreTask : BaseTask
             return false;
         }
 
-        if (cache.IsVersionPackaged(resolved))
+        ResolvedVersion = resolved.ToString();
+        if (cache.IsVersionPackaged(resolved) && cache.IsVersionExtracted(resolved))
         {
             Log.LogMessage(
                 MessageImportance.Low,

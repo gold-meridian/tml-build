@@ -15,8 +15,8 @@ public class VersionCacheCommand : ICommand
 
     async ValueTask ICommand.ExecuteAsync(IConsole console)
     {
-        var cache = VersionManager.ReadOrCreateVersionCache(VersionManager.DefaultCacheDir);
-        
+        var cache = VersionManager.ReadCachedVersions(VersionManager.DefaultCacheDir);
+
         if (VersionManager.RefreshCache(ref cache, Forced ? null : TimeSpan.FromHours(1)))
         {
             await console.Output.WriteLineAsync("Cache refreshed successfully");
@@ -24,7 +24,7 @@ public class VersionCacheCommand : ICommand
         }
         else
         {
-            await console.Error.WriteLineAsync("Cache already up to date");
+            await console.Error.WriteLineAsync("Cache unchanged (already fresh or refresh unavailable)");
             Environment.ExitCode = 1;
         }
     }

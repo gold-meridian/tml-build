@@ -48,7 +48,7 @@ public sealed class PackageModTask : BaseTask
 
     protected override bool Run()
     {
-        var cache = VersionManager.ReadOrCreateVersionCache(VersionManager.DefaultCacheDir);
+        var cache = VersionManager.ReadOrCreateVersionCache(VersionManager.DefaultCacheDir, TmlVersion, new Logger(Log));
 
         if (string.IsNullOrEmpty(TmodOutputPath))
         {

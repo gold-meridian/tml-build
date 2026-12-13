@@ -13,7 +13,7 @@
         <!-- Cache root: matches Platform.GetAppDir() logic in C#. -->
 
         <!-- Allow explicitly setting with an environment variable -->
-        <TmlBuildCacheDir Condition="'$(TML_BUILD_CACHE_DIRECTORY)' != ''">$(TML_BUILD_CACHE_DIRECTORY)</TmlBuildCacheDir>
+        <TmlBuildCacheDir Condition="'$(TML_BUILD_CACHE_DIRECTORY)' != ''">$([MSBuild]::EnsureTrailingSlash('$(TML_BUILD_CACHE_DIRECTORY)'))</TmlBuildCacheDir>
 
         <!-- Resolve to %appdata% on Windows -->
         <TmlBuildCacheDir Condition="'$(TmlBuildCacheDir)' == '' AND '$(OS)' == 'Windows_NT'">$(APPDATA)\tml-build\</TmlBuildCacheDir>

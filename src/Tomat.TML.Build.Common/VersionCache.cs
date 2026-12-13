@@ -1,11 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
+using Tomat.TML.Build.Common.Utilities;
 
 namespace Tomat.TML.Build.Common;
 
@@ -64,7 +65,7 @@ public readonly record struct VersionCache(
     /// </summary>
     public bool IsVersionExtracted(ModLoaderVersion version)
     {
-        return Directory.Exists(GetVersionExtractDir(version));
+        return HasInstallation(GetVersionExtractDir(version));
     }
 
     /// <summary>
@@ -128,10 +129,22 @@ public readonly record struct VersionCache(
         return candidates.FirstOrDefault(File.Exists);
     }
 
-    /// <summary>
-    ///     Downloads and extracts a GitHub release version if not already on
-    ///     disk.  Does nothing if the version is already extracted.
-    /// </summary>
+    internal string DownloadUrl(ModLoaderVersion version)
+    {
+        var known = GitHubReleases.FirstOrDefault(x => x.Version == version);
+        if (known.DownloadUrl is not null)
+        {
+            return known.DownloadUrl;
+        }
+
+        if (version == ModLoaderVersion.Unknown || version.Patch < 0 || version.Build < 0)
+        {
+            throw new ArgumentException($"Expected a four-part version, got '{version}'");
+        }
+
+        return $"https://github.com/tModLoader/tModLoader/releases/download/v{version.Major}.{version.Minor:00}.{version.Patch}.{version.Build}/tModLoader.zip";
+    }
+
     public async Task EnsureVersionExtractedAsync(ModLoaderVersion version)
     {
         if (IsVersionExtracted(version))
@@ -139,56 +152,136 @@ public readonly record struct VersionCache(
             return;
         }
 
-        if (!IsVersionKnown(version))
+        Directory.CreateDirectory(ExtractDir);
+
+        using var guard = CacheFiles.Acquire(GetVersionExtractDir(version));
+        if (IsVersionExtracted(version))
         {
-            throw new ArgumentException($"Version '{version}' is not known.");
+            return;
         }
 
-        var release = GitHubReleases.First(x => x.Version == version);
-        var tempFile = Path.GetTempFileName();
+        var url = DownloadUrl(version);
+        var destination = GetVersionExtractDir(version);
+        var staging = destination + "." + Guid.NewGuid().ToString("N");
+        var archive = staging + ".zip";
         try
         {
-            using (var client = new HttpClient())
+            await DownloadArchiveAsync(url, archive).ConfigureAwait(false);
+            ZipFile.ExtractToDirectory(archive, staging);
+
+            if (!HasInstallation(staging))
             {
-                using var stream = await client.GetStreamAsync(release.DownloadUrl);
-                using var file = File.Create(tempFile);
-                await stream.CopyToAsync(file);
+                throw new InvalidDataException($"Missing tModLoader.dll or tMLMod.targets in {url}");
             }
 
-            var extractDir = GetVersionExtractDir(version);
-            Directory.CreateDirectory(extractDir);
-            ZipFile.ExtractToDirectory(tempFile, extractDir);
+            // TODO: for testing but probably not needed in prod
+            if (Directory.Exists(destination))
+            {
+                Directory.Move(destination, staging + ".incomplete");
+            }
+
+            Directory.Move(staging, destination);
         }
         finally
         {
-            File.Delete(tempFile);
+            File.Delete(archive);
+
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, recursive: true);
+            }
         }
     }
 
-    /// <summary>
-    ///     Creates a nupkg in the local feed for the given version, extracting
-    ///     it first if necessary.  The nupkg wraps tMLMod.targets and all DLLs
-    ///     from the extraction directory so NuGet can import them
-    ///     automatically.
-    /// </summary>
+    private static async Task DownloadArchiveAsync(string url, string archive)
+    {
+        using var downloadTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+
+        var buffer = new byte[81920];
+        for (var attempt = 1;; attempt++)
+        {
+            using var client = new HttpClient();
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("tml-build");
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(downloadTimeout.Token);
+            if (attempt < 3)
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            }
+
+            try
+            {
+                using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    if ((int)response.StatusCode >= 500 && attempt < 3)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(attempt), downloadTimeout.Token).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    throw new HttpRequestException($"Could not download {url}: HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
+                }
+
+                using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                using var file = File.Create(archive);
+                while (true)
+                {
+                    var count = await stream.ReadAsync(buffer, 0, buffer.Length, timeout.Token).ConfigureAwait(false);
+                    if (count == 0)
+                    {
+                        return;
+                    }
+
+                    file.Write(buffer, 0, count);
+                    if (file.Position >= 1024 * 1024 && file.Position - count < 1024 * 1024)
+                    {
+                        timeout.CancelAfter(Timeout.Infinite);
+                    }
+                }
+            }
+            catch (OperationCanceledException ex)
+            {
+                if (downloadTimeout.IsCancellationRequested || attempt >= 3)
+                {
+                    throw new TimeoutException($"Timed out downloading {url}", ex);
+                }
+            }
+            catch (IOException) when (attempt < 3 && !downloadTimeout.IsCancellationRequested) { }
+        }
+    }
+
+    private static bool HasInstallation(string root)
+    {
+        return HasFiles(root) || HasFiles(Path.Combine(root, "Build"));
+
+        static bool HasFiles(string path)
+        {
+            return File.Exists(Path.Combine(path, "tModLoader.dll"))
+                && File.Exists(Path.Combine(path, "tMLMod.targets"));
+        }
+    }
+
     public async Task EnsureVersionPackagedAsync(ModLoaderVersion version)
     {
+        await EnsureVersionExtractedAsync(version).ConfigureAwait(false);
         if (IsVersionPackaged(version))
         {
             return;
         }
 
-        await EnsureVersionExtractedAsync(version);
-
-        var targetsPath = GetTargetsPath(version)
-                       ?? throw new InvalidOperationException($"Could not find tMLMod.targets for version '{version}' after extraction.");
-
-        var extractDir = GetVersionExtractDir(version);
+        Directory.CreateDirectory(FeedDir);
+        
         var nupkgPath = GetNupkgPath(version);
+        using var guard = CacheFiles.Acquire(nupkgPath);
+        if (IsVersionPackaged(version))
+        {
+            return;
+        }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(nupkgPath)!);
-
-        await Task.Run(() => BuildNupkg(version, extractDir, targetsPath, nupkgPath));
+        var targetsPath = GetTargetsPath(version) ?? throw new InvalidOperationException($"Could not find tMLMod.targets for version '{version}' after extraction");
+        var extractDir = GetVersionExtractDir(version);
+        CacheFiles.Publish(nupkgPath, x => BuildNupkg(version, extractDir, targetsPath, x));
     }
 
     // Assembly files and satellite files like debug info and summaries.
@@ -204,125 +297,99 @@ public readonly record struct VersionCache(
         var tmlRoot = Path.GetDirectoryName(targetsPath)!;
         var libraryDir = Path.Combine(extractDir, "Libraries");
 
-        // Write to a temp file first so a crashed/partial write doesn't leave a
-        // corrupt nupkg in the feed that NuGet would happily cache as valid.
-        var tempNupkg = nupkgPath + ".tmp";
-
-        try
+        using var zip = ZipFile.Open(nupkgPath, ZipArchiveMode.Create);
+        
+        // .nuspec
+        var nuspecEntry = zip.CreateEntry("tModLoader.nuspec", CompressionLevel.Optimal);
+        using (var sw = new StreamWriter(nuspecEntry.Open()))
         {
-            using (var zip = ZipFile.Open(tempNupkg, ZipArchiveMode.Create))
+            sw.Write(BuildNuspec(version));
+        }
+
+        // build/tModLoader.targets
+        // NuGet auto-imports build/<packageId>.targets for every
+        // PackageReference, so we rename the file to match the package
+        // ID.
+        var tmlTargetsEntry = zip.CreateEntry("build/tModLoader.targets", CompressionLevel.Optimal);
+        using (var sw = new StreamWriter(tmlTargetsEntry.Open()))
+        {
+            sw.Write(ModifyTmlTargets(targetsPath, extractDir));
+        }
+
+        // Carry a .props if one exists alongside the targets.
+        var propsPath = Path.ChangeExtension(targetsPath, ".props");
+        if (File.Exists(propsPath))
+        {
+            zip.CreateEntryFromFile(
+                propsPath,
+                "build/tModLoader.props",
+                CompressionLevel.Optimal
+            );
+        }
+
+        // lib/net8.0/tModLoader.dll
+        // The main assembly lives next to tMLMod.targets.
+        foreach (var ext in assembly_file_extensions)
+        {
+            var tmlFile = Path.Combine(tmlRoot, "tModLoader" + ext);
+            if (File.Exists(tmlFile))
             {
-                // .nuspec
-                var nuspecEntry = zip.CreateEntry("tModLoader.nuspec", CompressionLevel.Optimal);
-                using (var sw = new StreamWriter(nuspecEntry.Open()))
-                {
-                    sw.Write(BuildNuspec(version));
-                }
+                zip.CreateEntryFromFile(tmlFile, "lib/net8.0/tModLoader" + ext, CompressionLevel.Optimal);
+            }
+        }
 
-                // build/tModLoader.targets
-                // NuGet auto-imports build/<packageId>.targets for every
-                // PackageReference, so we rename the file to match the package
-                // ID.
-                var tmlTargetsEntry = zip.CreateEntry("build/tModLoader.targets", CompressionLevel.Optimal);
-                using (var sw = new StreamWriter(tmlTargetsEntry.Open()))
+        // lib/net8.0/ -> Libraries/**/*.dll
+        // Mirror the ItemGroup from tMLMod.targets exactly:
+        //   Include  Libraries/**/*.dll
+        //   Exclude  Libraries/Native/**
+        //   Exclude  Libraries/**/runtime*/**
+        //   Exclude  Libraries/**/*.resources.dll
+        //   Exclude  Libraries/tModCodeAssist/**   (goes to analyzers/)
+        if (Directory.Exists(libraryDir))
+        {
+            foreach (var ext in assembly_file_extensions)
+            {
+                foreach (var file in Directory.EnumerateFiles(libraryDir, "*" + ext, SearchOption.AllDirectories))
                 {
-                    sw.Write(ModifyTmlTargets(targetsPath, extractDir));
-                }
+                    if (IsExcludedLibraryDll(libraryDir, file))
+                    {
+                        continue;
+                    }
 
-                // Carry a .props if one exists alongside the targets.
-                var propsPath = Path.ChangeExtension(targetsPath, ".props");
-                if (File.Exists(propsPath))
-                {
+                    // Flatten into lib/net8.0/; reference assembly
+                    // consumers don't need the Libraries subfolder
+                    // hierarchy.
                     zip.CreateEntryFromFile(
-                        propsPath,
-                        "build/tModLoader.props",
+                        file,
+                        $"lib/net8.0/{Path.GetFileName(file)}",
                         CompressionLevel.Optimal
                     );
                 }
-
-                // lib/net8.0/tModLoader.dll
-                // The main assembly lives next to tMLMod.targets.
-                foreach (var ext in assembly_file_extensions)
-                {
-                    var tmlFile = Path.Combine(tmlRoot, "tModLoader" + ext);
-                    if (File.Exists(tmlFile))
-                    {
-                        zip.CreateEntryFromFile(tmlFile, "lib/net8.0/tModLoader" + ext, CompressionLevel.Optimal);
-                    }
-                }
-
-                // lib/net8.0/ -> Libraries/**/*.dll
-                // Mirror the ItemGroup from tMLMod.targets exactly:
-                //   Include  Libraries/**/*.dll
-                //   Exclude  Libraries/Native/**
-                //   Exclude  Libraries/**/runtime*/**
-                //   Exclude  Libraries/**/*.resources.dll
-                //   Exclude  Libraries/tModCodeAssist/**   (goes to analyzers/)
-                if (Directory.Exists(libraryDir))
-                {
-                    foreach (var ext in assembly_file_extensions)
-                    {
-                        foreach (var file in Directory.EnumerateFiles(libraryDir, "*" + ext, SearchOption.AllDirectories))
-                        {
-                            if (IsExcludedLibraryDll(libraryDir, file))
-                            {
-                                continue;
-                            }
-
-                            // Flatten into lib/net8.0/; reference assembly
-                            // consumers don't need the Libraries subfolder
-                            // hierarchy.
-                            zip.CreateEntryFromFile(
-                                file,
-                                $"lib/net8.0/{Path.GetFileName(file)}",
-                                CompressionLevel.Optimal
-                            );
-                        }
-                    }
-                }
-
-                // analyzers/dotnet/cs/ (tModCodeAssist)
-                // NuGet expects analyzer assemblies under analyzers/dotnet/cs/.
-                // tMLMod.targets hard-codes the 1.0.0 subdirectory,
-                // so match that.
-                var codeAssistDir = Path.Combine(libraryDir, "tModCodeAssist", "1.0.0");
-                if (Directory.Exists(codeAssistDir))
-                {
-                    foreach (var dll in Directory.EnumerateFiles(codeAssistDir, "*.dll", SearchOption.TopDirectoryOnly))
-                    {
-                        zip.CreateEntryFromFile(
-                            dll,
-                            $"analyzers/dotnet/cs/{Path.GetFileName(dll)}",
-                            CompressionLevel.Optimal
-                        );
-                    }
-                }
-
-                // [Content_Types].xml
-                var ctEntry = zip.CreateEntry("[Content_Types].xml", CompressionLevel.Optimal);
-                using (var sw = new StreamWriter(ctEntry.Open()))
-                {
-                    sw.Write(BuildContentTypes());
-                }
             }
-
-            // Atomic replace.
-            if (File.Exists(nupkgPath))
-            {
-                File.Delete(nupkgPath);
-            }
-
-            File.Move(tempNupkg, nupkgPath);
         }
-        catch
-        {
-            // Clean up the partial temp file so future runs try again cleanly.
-            if (File.Exists(tempNupkg))
-            {
-                File.Delete(tempNupkg);
-            }
 
-            throw;
+        // analyzers/dotnet/cs/ (tModCodeAssist)
+        // NuGet expects analyzer assemblies under analyzers/dotnet/cs/.
+        // tMLMod.targets hard-codes the 1.0.0 subdirectory,
+        // so match that.
+        var codeAssistDir = Path.Combine(libraryDir, "tModCodeAssist", "1.0.0");
+        if (Directory.Exists(codeAssistDir))
+        {
+            foreach (var dll in Directory.EnumerateFiles(codeAssistDir, "*.dll", SearchOption.TopDirectoryOnly))
+            {
+                zip.CreateEntryFromFile(
+                    dll,
+                    $"analyzers/dotnet/cs/{Path.GetFileName(dll)}",
+                    CompressionLevel.Optimal
+                );
+            }
+        }
+
+        // [Content_Types].xml
+        var ctEntry = zip.CreateEntry("[Content_Types].xml", CompressionLevel.Optimal);
+        using (var sw = new StreamWriter(ctEntry.Open()))
+        {
+            sw.Write(BuildContentTypes());
         }
     }
 

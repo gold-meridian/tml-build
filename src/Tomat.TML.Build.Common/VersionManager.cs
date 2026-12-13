@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
+using System.Xml;
+using System.Xml.Linq;
 using Octokit;
 using Tomat.TML.Build.Common.Shared;
 using Tomat.TML.Build.Common.Utilities;
@@ -24,79 +24,114 @@ public static class VersionManager
 
     public static string DefaultCacheDir => Platform.GetAppDir();
 
-    /// <summary>
-    ///     Reads (or creates) the version cache, refreshing it if it is stale.
-    /// </summary>
     public static VersionCache ReadOrCreateVersionCache(
-        string versionCacheDir
+        string versionCacheDir,
+        string? requestedVersion = null,
+        ILogWrapper? log = null
     )
     {
-        Directory.CreateDirectory(versionCacheDir);
-
-        var versionCacheFile = Path.Combine(versionCacheDir, cached_versions);
-
-        VersionCache cache;
-        if (File.Exists(versionCacheFile))
+        var cache = ReadCachedVersions(versionCacheDir);
+        if (requestedVersion is null or "stable" or "preview")
         {
-            cache = ReadCache(versionCacheDir);
-
-            // Trigger a cache refresh every day, ideally.
-            RefreshCache(ref cache, cooldown: TimeSpan.FromDays(1));
-        }
-        else
-        {
-            WriteCache(cache = ResolveVersions(versionCacheDir), versionCacheFile);
+            RefreshCache(ref cache, TimeSpan.FromDays(1), log, ResolveVersions);
         }
 
         return cache;
     }
 
-    /// <summary>
-    ///     Refreshes the cache, re-querying GitHub releases.
-    /// </summary>
-    /// <param name="cache">
-    ///     The cache to refresh (updated in-place on success).
-    /// </param>
-    /// <param name="cooldown">
-    ///     If provided, the cache is only refreshed when it is older than this
-    ///     duration. Pass <see langword="null"/> to force a refresh.
-    /// </param>
-    /// <returns>
-    ///     <see langword="true"/> if the cache was actually refreshed.
-    /// </returns>
-    public static bool RefreshCache(
+    public static VersionCache ReadCachedVersions(string directory)
+    {
+        Directory.CreateDirectory(directory);
+
+        if (File.Exists(Path.Combine(directory, cached_versions)))
+        {
+            try
+            {
+                return ReadCache(directory);
+            }
+            catch (Exception e) when (e is EndOfStreamException or InvalidDataException or FormatException or ArgumentException) { }
+        }
+
+        return new VersionCache(
+            directory,
+            DateTime.MinValue,
+            [],
+            ModLoaderVersion.Unknown,
+            ModLoaderVersion.Unknown,
+            Platform.GetSteamGamePath("tModLoader"),
+            Platform.GetSteamGamePath("tModLoaderDev")
+        );
+    }
+
+    public static bool RefreshCache(ref VersionCache cache, TimeSpan? cooldown)
+    {
+        return RefreshCache(ref cache, cooldown, null, ResolveVersions);
+    }
+
+    internal static bool RefreshCache(
         ref VersionCache cache,
-        TimeSpan? cooldown
+        TimeSpan? cooldown,
+        ILogWrapper? log,
+        Func<VersionCache, VersionCache> fetch
     )
     {
-        if (cooldown.HasValue && DateTime.Now - cache.LastUpdated < cooldown.Value)
+        if (IsFresh(cache, cooldown))
         {
             return false;
         }
 
-        var versionCacheFile = Path.Combine(cache.RootDirectory, cached_versions);
+        var file = Path.Combine(cache.RootDirectory, cached_versions);
+        using var guard = CacheFiles.Acquire(file);
 
-        // Don't delete the cache file prematurely, just try to overwrite it and
-        // see if that fails.
-        /*
-        if (File.Exists(versionCacheFile))
+        cache = ReadCachedVersions(cache.RootDirectory);
+        if (IsFresh(cache, cooldown))
         {
-            File.Delete(versionCacheFile);
+            return false;
         }
-        */
 
+        var retryFile = file + ".retry";
+        if (cooldown.HasValue && File.Exists(retryFile) && long.TryParse(File.ReadAllText(retryFile), out var ticks) && ticks > DateTime.UtcNow.Ticks)
+        {
+            if (cache.LastUpdated == DateTime.MinValue)
+            {
+                throw new InvalidOperationException($"tModLoader release lookup failed recently.  Retry after {new DateTime(ticks, DateTimeKind.Utc):u} or specify a version.");
+            }
+
+            return false;
+        }
+
+        VersionCache updated;
         try
         {
-            WriteCache(cache = ResolveVersions(cache.RootDirectory), versionCacheFile);
+            updated = fetch(cache);
         }
-        catch
+        catch (Exception ex) when (ex is ApiException or HttpRequestException or TaskCanceledException or InvalidDataException or XmlException)
         {
-            // Not a big deal if we can't actually write the cache.  Either we
-            // don't have permission or it's in use.  This may cause rate
-            // limiting when requesting versions from GitHub, though.
+            var retry = DateTime.UtcNow.AddMinutes(5);
+            if (ex is RateLimitExceededException limit && limit.Reset.UtcDateTime > retry)
+            {
+                retry = limit.Reset.UtcDateTime;
+            }
+
+            File.WriteAllText(retryFile, retry.Ticks.ToString());
+            if (cache.LastUpdated == DateTime.MinValue || !cooldown.HasValue)
+            {
+                throw new InvalidOperationException($"Could not refresh tModLoader releases.  Retry after {retry:u} or specify a version.  {ex.Message}", ex);
+            }
+
+            log?.Warn($"Using cached tModLoader releases from {cache.LastUpdated:u}.  Will retry after {retry:u}.  {ex.Message}");
+            return false;
         }
 
+        CacheFiles.Publish(file, x => WriteCache(updated, x));
+        File.Delete(retryFile);
+        cache = updated;
         return true;
+
+        static bool IsFresh(VersionCache value, TimeSpan? age)
+        {
+            return age.HasValue && DateTime.Now - value.LastUpdated < age.Value;
+        }
     }
 
     /// <summary>
@@ -208,8 +243,8 @@ public static class VersionManager
                        <!-- Regenerated on every `dotnet restore`. -->
                        <Project>
                            <PropertyGroup>
-                               <TmlVersionStable>{cache.StableVersion}</TmlVersionStable>
-                               <TmlVersionPreview>{cache.PreviewVersion}</TmlVersionPreview>
+                               <TmlVersionStable>{(cache.StableVersion == ModLoaderVersion.Unknown ? "" : cache.StableVersion.ToString())}</TmlVersionStable>
+                               <TmlVersionPreview>{(cache.PreviewVersion == ModLoaderVersion.Unknown ? "" : cache.PreviewVersion.ToString())}</TmlVersionPreview>
                                <TmlSteamTargetsPath>{steamTargets}</TmlSteamTargetsPath>
                                <TmlVersionSteam>{steamVersion ?? ""}</TmlVersionSteam>
                                <TmlPurposeSteam>{(steamPurpose.HasValue ? steamPurpose : "")}</TmlPurposeSteam>
@@ -232,57 +267,101 @@ public static class VersionManager
         File.WriteAllText(path, content);
     }
 
-    private static VersionCache ResolveVersions(string versionCacheDir)
+    private static VersionCache ResolveVersions(VersionCache cache)
     {
-        var gh = new GitHubClient(
-            new ProductHeaderValue(
-                "Tomat.TML.Build.Common",
-                typeof(VersionManager).Assembly.GetName().Version!.ToString()
-            )
-        );
+        var gh = new GitHubClient(new ProductHeaderValue("Tomat.TML.Build.Common", typeof(VersionManager).Assembly.GetName().Version!.ToString()));
 
-        var releases = gh.Repository.Release.GetAll("tModLoader", "tModLoader").Result
-                         .OrderByDescending(x => x.PublishedAt)
-                         .ToArray();
+        // Had issues before where Octokit fetched far too much data and
+        // overloaded the API.
+        var options = new ApiOptions { StartPage = 1, PageSize = 100, PageCount = 1 };
+        IReadOnlyList<Release> releases;
+        try
+        {
+            releases = gh.Repository.Release.GetAll("tModLoader", "tModLoader", options).GetAwaiter().GetResult();
+        }
+        catch (ApiException ex) when (cache.LastUpdated == DateTime.MinValue && (int)ex.StatusCode is 403 or 429)
+        {
+            // Need to account for instances where the API is inaccessible,
+            // probably primarily cold caches on shared IPs but also if someone
+            // is doing some weird local testing or if something goes wrong like
+            // before.
+            using var client = new HttpClient();
+            client.Timeout = TimeSpan.FromSeconds(20);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("tml-build");
+            var xml = client.GetStringAsync("https://github.com/tModLoader/tModLoader/releases.atom").GetAwaiter().GetResult();
+            return FromReleaseFeed(cache, xml);
+        }
 
-        var stable = releases.First(x => !x.Prerelease);
-        var preview = releases.First(x => x.Prerelease);
+        var recent = releases
+                    .Where(x => !x.Draft)
+                    .OrderByDescending(x => x.PublishedAt)
+                    .Select(x => (x.TagName, x.Prerelease, Url: x.Assets.FirstOrDefault(a => a.Name == "tModLoader.zip")?.BrowserDownloadUrl))
+                    .Where(x => x.Url is not null);
+        return WithReleases(cache, recent);
+    }
 
-        var gitHubReleases = new List<VersionCache.Release>(releases.Length);
+    internal static VersionCache FromReleaseFeed(VersionCache cache, string xml)
+    {
+        var atom = (XNamespace)"http://www.w3.org/2005/Atom";
+        var entries = XDocument.Parse(xml).Elements(atom + "feed").Elements(atom + "entry");
+        var releases = new List<(string, bool, string?)>();
+        foreach (var entry in entries)
+        {
+            var title = entry.Element(atom + "title")?.Value ?? "";
+            var preview = title.Contains("refs/heads/preview ");
+            if (!preview && !title.Contains("refs/heads/stable "))
+            {
+                continue;
+            }
+
+            var tag = (string?)entry.Element(atom + "link")?.Attribute("href");
+            if (tag is not null)
+            {
+                releases.Add((tag[(tag.LastIndexOf('/') + 1)..], preview, null));
+            }
+        }
+
+        return WithReleases(cache, releases);
+    }
+
+    private static VersionCache WithReleases(VersionCache cache, IEnumerable<(string Tag, bool Preview, string? Url)> releases)
+    {
+        var stable = ModLoaderVersion.Unknown;
+        var preview = ModLoaderVersion.Unknown;
+        var recent = new List<VersionCache.Release>();
         foreach (var release in releases)
         {
-            if (!ModLoaderVersion.TryParse(release.TagName, out var version))
+            if (!ModLoaderVersion.TryParse(release.Tag, out var version) || version.Build < 0)
             {
                 continue;
             }
 
-            if (release.Assets.FirstOrDefault(x => x.Name == "tModLoader.zip") is not { } asset)
+            recent.Add(new VersionCache.Release(version, release.Url ?? cache.DownloadUrl(version)));
+
+            if (release.Preview && preview == ModLoaderVersion.Unknown)
             {
-                continue;
+                preview = version;
             }
-
-            gitHubReleases.Add(new VersionCache.Release(version, asset.BrowserDownloadUrl));
+            else if (!release.Preview && stable == ModLoaderVersion.Unknown)
+            {
+                stable = version;
+            }
         }
 
-        if (!ModLoaderVersion.TryParse(stable.TagName, out var stableVersion))
+        if (stable == ModLoaderVersion.Unknown || preview == ModLoaderVersion.Unknown)
         {
-            stableVersion = ModLoaderVersion.Unknown;
+            throw new InvalidDataException("No usable stable or preview tModLoader.zip found in the latest releases");
         }
 
-        if (!ModLoaderVersion.TryParse(preview.TagName, out var previewVersion))
+        var seen = new HashSet<ModLoaderVersion>(recent.Select(x => x.Version));
+        recent.AddRange(cache.GitHubReleases.Where(x => seen.Add(x.Version)));
+        return cache with
         {
-            previewVersion = ModLoaderVersion.Unknown;
-        }
-
-        return new VersionCache(
-            versionCacheDir,
-            DateTime.Now,
-            gitHubReleases,
-            stableVersion,
-            previewVersion,
-            Platform.GetSteamGamePath("tModLoader"),
-            Platform.GetSteamGamePath("tModLoaderDev")
-        );
+            LastUpdated = DateTime.Now,
+            StableVersion = stable,
+            PreviewVersion = preview,
+            GitHubReleases = recent,
+        };
     }
 
     private static void WriteCache(VersionCache cache, string file)
@@ -329,14 +408,20 @@ public static class VersionManager
     {
         var cachedVersionsPath = Path.Combine(versionCacheDir, cached_versions);
 
-        using var fs = new FileStream(cachedVersionsPath, FileMode.Open, FileAccess.Read);
+        using var fs = new FileStream(cachedVersionsPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         using var br = new BinaryReader(fs);
 
         // LastUpdated
         var lastUpdated = DateTime.FromBinary(br.ReadInt64());
 
         // GitHubReleases
-        var gitHubReleases = new List<VersionCache.Release>(br.ReadInt32());
+        var count = br.ReadInt32();
+        if (count < 0)
+        {
+            throw new InvalidDataException("Invalid tModLoader version cache");
+        }
+
+        var gitHubReleases = new List<VersionCache.Release>(count);
         {
             for (var i = 0; i < gitHubReleases.Capacity; i++)
             {

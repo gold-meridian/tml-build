@@ -17,6 +17,8 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="Tomat.TML.Build.Tests"/>
+
         <ProjectReference Include="..\Tomat.Files\Tomat.Files.csproj"/>
     </ItemGroup>
 

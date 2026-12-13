@@ -101,13 +101,23 @@
          packages, so the feed is ready just-in-time. -->
     <UsingTask TaskName="TmlRestoreTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
     <Target Name="TmlPopulateFeed"
-            BeforeTargets="_GenerateRestoreProjectSpec"
+            BeforeTargets="_GenerateProjectRestoreGraphPerFramework"
             Condition="'$(TmlVersion)' != ''">
         <TmlRestoreTask
                 TmlVersion="$(TmlVersion)"
                 CacheDir="$(TmlBuildCacheDir)"
                 FeedDir="$(TmlBuildFeedDir)"
-                AliasPropsFile="$(TmlBuildAliasPropsFile)"/>
+                AliasPropsFile="$(TmlBuildAliasPropsFile)">
+            <Output TaskParameter="ResolvedVersion" PropertyName="_TmlRestoredVersion"/>
+        </TmlRestoreTask>
+
+        <!-- An attempt to fix stale references to versions..? -->
+        <ItemGroup Condition="'$(_TmlRestoredVersion)' != '' AND '$(_TmlRestoredVersion)' != '$(TmlVersionResolved)'">
+            <PackageReference Remove="tModLoader"/>
+            <PackageReference Include="tModLoader" Version="$(_TmlRestoredVersion)" PrivateAssets="all">
+                <ExcludeAssets Condition="'$(OutputTmlReferences)' != 'true'">runtime</ExcludeAssets>
+            </PackageReference>
+        </ItemGroup>
     </Target>
 
     <!-- steam / dev: import tMLMod.targets directly from disk.
