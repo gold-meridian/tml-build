@@ -19,7 +19,7 @@ internal static class CacheFiles
             }
             catch (IOException ex) when (IsSharingViolation(ex) && elapsed.Elapsed < TimeSpan.FromMinutes(5))
             {
-                Thread.Sleep(100);
+                Thread.Sleep(elapsed.ElapsedMilliseconds < 100 ? 10 : 100);
             }
         }
     }
@@ -39,7 +39,20 @@ internal static class CacheFiles
             write(temp);
             if (File.Exists(path))
             {
-                File.Replace(temp, path, null);
+                // Keep readable for MSBuild.
+                var elapsed = Stopwatch.StartNew();
+                while (true)
+                {
+                    try
+                    {
+                        File.Replace(temp, path, null);
+                        break;
+                    }
+                    catch (IOException ex) when (IsSharingViolation(ex) && elapsed.Elapsed < TimeSpan.FromSeconds(5))
+                    {
+                        Thread.Sleep(25);
+                    }
+                }
             }
             else
             {

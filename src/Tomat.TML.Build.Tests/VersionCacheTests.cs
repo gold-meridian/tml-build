@@ -4,8 +4,10 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using NUnit.Framework;
 using Tomat.TML.Build.Common;
+using Tomat.TML.Build.Common.Shared;
 
 namespace Tomat.TML.Build.Tests;
 
@@ -158,5 +160,100 @@ public class VersionCacheTests
                 Assert.That(Directory.GetFiles(cache.FeedDir, "*.tmp"), Is.Empty);
             }
         );
+    }
+
+    [Test]
+    public void OlderLocalProjectCannotClearNewAliasesOrTouchUnchangedFile()
+    {
+        var old = LocalCache();
+        var current = old;
+        VersionManager.RefreshCache(
+            ref current,
+            null,
+            null,
+            cache =>
+                cache with { LastUpdated = DateTime.Now, StableVersion = stable, PreviewVersion = preview }
+        );
+        VersionManager.WriteAliasProps(logger, current with { SteamPath = null, DevPath = null });
+        File.SetLastWriteTimeUtc(AliasPath, DateTime.UtcNow.AddHours(-1));
+        var stamp = File.GetLastWriteTimeUtc(AliasPath);
+
+        VersionManager.WriteAliasProps(logger, old);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadStableAlias(), Is.EqualTo(stable.ToString()));
+            Assert.That(File.GetLastWriteTimeUtc(AliasPath), Is.EqualTo(stamp));
+        });
+    }
+
+    [Test]
+    public async Task AliasPublicationWaitsForAnOpenImport()
+    {
+        var cache = LocalCache();
+        VersionManager.WriteAliasProps(logger, cache);
+
+        Task writer;
+        await using (File.Open(AliasPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            writer = Task.Run(() => VersionManager.WriteAliasProps(logger, cache with { StableVersion = stable }));
+            Assert.That(
+                SpinWait.SpinUntil(
+                    () => writer.IsCompleted || Directory.GetFiles(root, "*.tmp").Length != 0,
+                    TimeSpan.FromSeconds(3)
+                ),
+                Is.True
+            );
+
+            await Task.Delay(100);
+            Assert.That(writer.IsCompletedSuccessfully, Is.False);
+        }
+
+        await writer;
+        Assert.That(ReadStableAlias(), Is.EqualTo(stable.ToString()));
+    }
+
+    [Test]
+    public void ConcurrentAliasReadersAlwaysSeeCompleteXml()
+    {
+        var cache = LocalCache();
+        VersionManager.WriteAliasProps(logger, cache with { StableVersion = stable });
+        Parallel.For(
+            0,
+            60,
+            i =>
+            {
+                var version = i % 2 == 0 ? stable : preview;
+                VersionManager.WriteAliasProps(logger, cache with { StableVersion = version });
+                Assert.That(ReadStableAlias(), Is.AnyOf(stable.ToString(), preview.ToString()));
+            }
+        );
+        Assert.That(Directory.GetFiles(root, "*.tmp"), Is.Empty);
+    }
+
+    private string AliasPath => Path.Combine(root, "version-aliases.props");
+
+    private string ReadStableAlias()
+    {
+        return XDocument.Load(AliasPath).Root!.Element("PropertyGroup")!.Element("TmlVersionStable")!.Value;
+    }
+
+    private VersionCache LocalCache()
+    {
+        return VersionManager.ReadCachedVersions(root) with { SteamPath = null, DevPath = null };
+    }
+
+    private static readonly ILogWrapper logger = new TestLogger();
+
+    private sealed class TestLogger : ILogWrapper
+    {
+        public void Info(string message) { }
+
+        public void Warn(string message) { }
+
+        public void Error(string message)
+        {
+            Assert.Fail(message);
+        }
     }
 }
