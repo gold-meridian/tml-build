@@ -13,7 +13,7 @@ public static class ContentConverters
 
     public static bool Convert(ref string resourceName, FileStream src, MemoryStream dst)
     {
-        switch (Path.GetExtension(resourceName).ToLower())
+        switch (Path.GetExtension(resourceName).ToLowerInvariant())
         {
             case ".png":
                 if (!keep_as_png.Contains(resourceName))
