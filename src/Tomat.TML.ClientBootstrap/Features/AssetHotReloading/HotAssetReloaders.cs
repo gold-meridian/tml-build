@@ -1,5 +1,4 @@
 ﻿using System;
-using System.IO;
 
 namespace Tomat.TML.ClientBootstrap.Features.AssetHotReloading;
 
@@ -7,17 +6,15 @@ internal abstract class HotAssetReloader
 {
     public abstract bool QueuePath(string path);
 
-    public abstract void OnWatcherUpdate(HotReloadContext mod, string path);
+    public abstract void OnWatcherUpdate(string fullPath);
 }
 
 internal class ShaderSourceHotReloader : HotAssetReloader
 {
     public override bool QueuePath(string path) => false;
 
-    public override void OnWatcherUpdate(HotReloadContext mod, string path)
+    public override void OnWatcherUpdate(string fullPath)
     {
-        var fullPath = HotAssetSystem.NormalizePath(Path.Combine(mod.SourceFolder, path));
-
         var logger = new GameLogWrapper(HotAssetSystem.Logger);
         try
         {

@@ -18,16 +18,14 @@ namespace Tomat.TML.ClientBootstrap.Features.AssetHotReloading;
 
 internal sealed record HotReloadContext(Mod Mod) : IDisposable
 {
-    public string SourceFolder => Mod.SourceFolder;
-
-    public FileSystemWatcher Watcher { get; } = new(Mod.SourceFolder)
+    public FileSystemWatcher Watcher { get; } = new(Path.GetFullPath(Mod.SourceFolder))
     {
         NotifyFilter = NotifyFilters.Attributes | NotifyFilters.Security | NotifyFilters.Size | NotifyFilters.CreationTime | NotifyFilters.DirectoryName | NotifyFilters.FileName | NotifyFilters.LastAccess | NotifyFilters.LastWrite,
         IncludeSubdirectories = true,
         EnableRaisingEvents = true,
     };
 
-    public HotAssetContentSource Source { get; } = new(Mod.SourceFolder);
+    public HotAssetContentSource Source { get; } = new(Path.GetFullPath(Mod.SourceFolder));
 
     public bool NeedsReload { get; set; }
 
@@ -126,10 +124,10 @@ internal static class HotAssetSystem
 
                     foreach (var mod in mods.Values)
                     {
-                        mod.Watcher.Changed += OnFileChanged(mod);
-                        mod.Watcher.Created += OnFileCreated(mod);
-                        mod.Watcher.Deleted += OnFileDeleted(mod);
-                        mod.Watcher.Renamed += OnFileRenamed(mod);
+                        mod.Watcher.Changed += (_, args) => OnFileChanged(mod, args);
+                        mod.Watcher.Created += (_, args) => OnFileChanged(mod, args);
+                        mod.Watcher.Deleted += (_, args) => OnFileChanged(mod, args);
+                        mod.Watcher.Renamed += (_, args) => OnFileChanged(mod, args);
                     }
 
                     supportedExtensions = Main.instance.Services.Get<AssetReaderCollection>().GetSupportedExtensions();
@@ -271,128 +269,37 @@ internal static class HotAssetSystem
         );
     }
 
-    private static FileSystemEventHandler OnFileChanged(HotReloadContext mod)
+    private static void OnFileChanged(HotReloadContext mod, FileSystemEventArgs args)
     {
-        return (_, args) =>
+        var change = new HotAssetChange(args);
+        if (change.IsIgnored)
         {
-            var relativePath = NormalizePath(args.FullPath[mod.SourceFolder.Length..]);
+            return;
+        }
 
-            if (IgnoreCompletely(relativePath))
-            {
-                return;
-            }
-
-            if (CommonSkipQueue(mod, relativePath))
-            {
-                return;
-            }
-
-            mod.Source.AssetPaths = mod.Source.AssetPaths.Where(x => x != relativePath).ToArray();
-            mod.Source.AssetPaths = mod.Source.AssetPaths.Append(relativePath).ToArray();
-            mod.Source.RefreshAssetNames();
-        };
-    }
-
-    private static FileSystemEventHandler OnFileCreated(HotReloadContext mod)
-    {
-        return (_, args) =>
-        {
-            var relativePath = NormalizePath(args.FullPath[mod.SourceFolder.Length..]);
-
-            if (IgnoreCompletely(relativePath))
-            {
-                return;
-            }
-
-            if (CommonSkipQueue(mod, relativePath))
-            {
-                return;
-            }
-
-            mod.Source.AssetPaths = mod.Source.AssetPaths.Where(x => x != relativePath).ToArray();
-            mod.Source.AssetPaths = mod.Source.AssetPaths.Append(relativePath).ToArray();
-            mod.Source.RefreshAssetNames();
-        };
-    }
-
-    private static FileSystemEventHandler OnFileDeleted(HotReloadContext mod)
-    {
-        return (_, args) =>
-        {
-            // Maybe ignore deleting entirely?
-
-            var relativePath = NormalizePath(args.FullPath[mod.SourceFolder.Length..]);
-
-            if (IgnoreCompletely(relativePath))
-            {
-                return;
-            }
-
-            if (CommonSkipQueue(mod, relativePath))
-            {
-                return;
-            }
-
-            mod.Source.AssetPaths = mod.Source.AssetPaths.Where(x => x != relativePath).ToArray();
-            mod.Source.RefreshAssetNames();
-        };
-    }
-
-    private static RenamedEventHandler OnFileRenamed(HotReloadContext mod)
-    {
-        return (_, args) =>
-        {
-            var relativeOldPath = NormalizePath(args.OldFullPath[mod.SourceFolder.Length..]);
-            var relativePath = NormalizePath(args.FullPath[mod.SourceFolder.Length..]);
-
-            if (IgnoreCompletely(relativePath) || IgnoreCompletely(relativeOldPath))
-            {
-                return; // TODO
-            }
-
-            if (CommonSkipQueue(mod, relativePath))
-            {
-                return;
-            }
-
-            mod.Source.AssetPaths = mod.Source.AssetPaths.Where(x => x != relativeOldPath).ToArray();
-            mod.Source.AssetPaths = mod.Source.AssetPaths.Where(x => x != relativePath).ToArray();
-            mod.Source.AssetPaths = mod.Source.AssetPaths.Append(relativePath).ToArray();
-        };
-    }
-
-    private static bool CommonSkipQueue(HotReloadContext mod, string relativePath)
-    {
-        // Handle special cases
-        var extension = Path.GetExtension(relativePath);
+        var extension = Path.GetExtension(change.AssetName);
         if (reloader_by_extension.TryGetValue(extension, out var reloader))
         {
-            reloader.OnWatcherUpdate(mod, relativePath);
-
-            if (!reloader.QueuePath(relativePath))
+            reloader.OnWatcherUpdate(change.FullPath);
+            if (!reloader.QueuePath(change.AssetName))
             {
-                return true;
+                return;
             }
         }
 
         if (!supportedExtensions.Contains(extension))
         {
-            return true;
+            return;
         }
 
+        var paths = mod.Source.AssetPaths.Where(x => x != change.AssetName && x != change.OldAssetName);
+        if (args.ChangeType != WatcherChangeTypes.Deleted)
+        {
+            paths = paths.Append(change.AssetName);
+        }
+
+        mod.Source.AssetPaths = paths.ToArray();
+        mod.Source.RefreshAssetNames();
         mod.NeedsReload = true;
-        return false;
-    }
-
-    private static bool IgnoreCompletely(string path)
-    {
-        // ModCompile.IgnoreCompletely
-        return path[0] == '.' || path.StartsWith("bin/") || path.StartsWith("obj/");
-    }
-
-    public static string NormalizePath(string path)
-    {
-        path = path.StartsWith('\\') || path.StartsWith('/') ? path[1..] : path;
-        return path.Replace('\\', '/');
     }
 }
