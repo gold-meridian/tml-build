@@ -1,0 +1,9 @@
+<Project Sdk="Tomat.Terraria.ModLoader.Sdk">
+
+    <PropertyGroup>
+        <RestoreAdditionalProjectSources>https://api.nuget.org/v3/index.json</RestoreAdditionalProjectSources>
+        <TmlBuildUseDefaultModImpl>true</TmlBuildUseDefaultModImpl>
+        <TmodOutputPath>$(MSBuildProjectDirectory)/bin/TestMod.tmod</TmodOutputPath>
+    </PropertyGroup>
+
+</Project>

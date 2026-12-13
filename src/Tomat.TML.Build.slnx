@@ -3,6 +3,11 @@
     <File Path="../build.proj" />
     <File Path="Directory.Build.props" />
   </Folder>
+  <Folder Name="/tests/PackageTest/">
+    <File Path="PackageTest/NuGet.Config" />
+    <File Path="PackageTest/PackageTest.targets" />
+    <File Path="PackageTest/TestMod.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="Tomat.TML.Build.Tests/Tomat.TML.Build.Tests.csproj" />
     <File Path="Tomat.TML.TestMod/Tomat.TML.TestMod.csproj" />
