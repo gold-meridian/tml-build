@@ -47,6 +47,25 @@ It's that simple; base configuration uses sane defaults that replicate tML.
 
 With this change, you should be good to remove all of tMod's default configuration values as well.
 
+## building
+
+tml-build currently requires a copy of the 1.4.5+ developer version of tModLoader to build.  If your developer build is outside the expected Steam `tModLoaderDev` directory, set `TML_BUILD_GAME_DIR_tModLoaderDev` to the correct directory.
+
+tml-build requires both .NET 10 and .NET 8. Installing just the .NET 10 SDK should be sufficient.
+
+Once you have acquired these dependencies, run:
+
+```sh
+git submodule update --init --recursive
+dotnet build
+```
+
+This builds the SDK solution, runs what few unit tests we have, and builds the TestMod against the now-staged SDK.
+
+- To build just the SDK and its NuGet package, run `dotnet build src/Tomat.Terraria.ModLoader.Sdk -c Release`.
+- To build and install the TestMod (for whatever reason) into the real Mods directory, run `dotnet build src/Tomat.TML.TestMod`.
+- To verify just the unit tests, run `dotnet test src/Tomat.TML.Build.Tests`.
+
 ## troubleshooting
 
 When in doubt, always run `dotnet build <your-project>.csproj` in the directory of your project.
@@ -55,7 +74,7 @@ Initial setups and resolution of new versions will always require this due to li
 
 ## 1.4.5 support
 
-The project officially supports local 1.4.5 development builds. Ues `<TmlVersion>dev</TmlVersion>` and manually set the target framework with `<TargetFramework>net10.0</TargetFramework>`.
+The project officially supports local 1.4.5 development builds. Use `<TmlVersion>dev</TmlVersion>` and manually set the target framework with `<TargetFramework>net10.0</TargetFramework>`.
 
 ## license
 

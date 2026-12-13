@@ -1,8 +1,17 @@
-﻿<Project Sdk="Tomat.Terraria.ModLoader.Sdk/2.1.1">
+﻿<Project>
+
+    <PropertyGroup>
+        <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+        <LocalSdk>$(MSBuildThisFileDirectory)..\Tomat.Terraria.ModLoader.Sdk\bin\$(Configuration)\Sdk</LocalSdk>
+    </PropertyGroup>
+
+    <Import Project="$(LocalSdk)\Sdk.props"/>
 
     <PropertyGroup>
         <AssemblyName>TestMod</AssemblyName>
         <TmlBuildUseDefaultModImpl>true</TmlBuildUseDefaultModImpl>
     </PropertyGroup>
+
+    <Import Project="$(LocalSdk)\Sdk.targets"/>
 
 </Project>

@@ -1,0 +1,24 @@
+<Project DefaultTargets="Build">
+
+    <Import Project="src/Tomat.Terraria.ModLoader.Sdk/SdkSource/Sdk.props"/>
+
+    <PropertyGroup>
+        <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+        <_TestModOutput>$(MSBuildThisFileDirectory)src/Tomat.TML.TestMod/bin/$(Configuration)/TestMod.tmod</_TestModOutput>
+    </PropertyGroup>
+
+    <Target Name="Restore" Condition="!Exists('$(TmlBuildAliasPropsFile)')">
+        <Exec Command="dotnet restore src/Tomat.TML.ClientBootstrap --disable-build-servers"/>
+    </Target>
+
+    <Target Name="Build" DependsOnTargets="Restore">
+        <Exec Command="dotnet build src/Tomat.TML.Build.slnx -c $(Configuration) --disable-build-servers"/>
+        <Exec Command="dotnet test src/Tomat.TML.Build.Tests -c $(Configuration) --no-build"/>
+        <Exec Command="dotnet build src/Tomat.TML.TestMod -c $(Configuration) --disable-build-servers -p:TmodOutputPath=&quot;$(_TestModOutput)&quot;"/>
+    </Target>
+
+    <!-- Empty VSTest target lets `dotnet test` run. -->
+    <!-- https://github.com/microsoft/vstest/issues/411 -->
+    <Target Name="VSTest" DependsOnTargets="Build"/>
+
+</Project>

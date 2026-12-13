@@ -16,10 +16,17 @@
         <PackageTags>MSBuildSdk terraria tmodloader</PackageTags>
         <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <!-- NU5100 is sort of useless for us -->
+        <NoWarn>$(NoWarn);NU5100</NoWarn>
 
         <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
         <IncludeBuildOutput>false</IncludeBuildOutput>
     </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="SdkSource\**\*" Pack="false"/>
+    </ItemGroup>
 
     <UsingTask TaskName="TemplateFile" TaskFactory="RoslynCodeTaskFactory" AssemblyName="Microsoft.Build.Tasks.Core">
         <ParameterGroup>
@@ -39,80 +46,52 @@
         </Task>
     </UsingTask>
 
-    <Target Name="StageSdkLayout" BeforeTargets="Build">
+    <!-- Build both bootstrap frameworks and the tools before collecting their
+         outputs. -->
+    <ItemGroup>
+        <ProjectReference Include="..\Tomat.TML.Build.MSBuild\Tomat.TML.Build.MSBuild.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all"/>
+        <ProjectReference Include="..\Tomat.TML.Build.Analyzers\Tomat.TML.Build.Analyzers.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all"/>
+        <ProjectReference Include="..\Tomat.TML.ClientBootstrap\Tomat.TML.ClientBootstrap.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all" SkipGetTargetFrameworkProperties="true"/>
+    </ItemGroup>
+
+    <Target Name="StageSdkLayout" BeforeTargets="CopyFilesToOutputDirectory" DependsOnTargets="ResolveReferences" Condition="'$(NoBuild)' != 'true'">
         <PropertyGroup>
-            <_SdkRoot>$(MSBuildProjectDirectory)\Sdk\</_SdkRoot>
+            <_SdkRoot>$(OutputPath)Sdk\</_SdkRoot>
+            <_BootstrapBin>..\Tomat.TML.ClientBootstrap\bin\$(Configuration)\</_BootstrapBin>
         </PropertyGroup>
 
-        <RemoveDir Directories="$(_SdkRoot)"/>
-        <MakeDir Directories="$(_SdkRoot)"/>
-
-        <!-- SDK source files -->
         <ItemGroup>
-            <_SourceFiles Include="SdkSource\**"/>
+            <_SdkFile Include="SdkSource\**\*" Exclude="SdkSource\Sdk.props"/>
+            <_SdkFile Include="..\Tomat.TML.Build.MSBuild\bin\$(Configuration)\$(TargetFramework)\*.dll"/>
+            <_SdkFile Include="..\Tomat.TML.Build.Analyzers\bin\$(Configuration)\*.dll" Destination="analyzers\"/>
+            <_SdkFile Include="$(_BootstrapBin)net8.0\**\*" Destination="bootstrap\"/>
+            <_SdkFile Include="$(_BootstrapBin)net10.0\**\*" Destination="bootstrap10\"/>
         </ItemGroup>
-        <Copy SourceFiles="@(_SourceFiles)" DestinationFiles="@(_SourceFiles->'$(_SdkRoot)%(RecursiveDir)%(Filename)%(Extension)')"/>
-        <TemplateFile
-                InputFile="SdkSource\Sdk.props"
-                OutputFile="$(_SdkRoot)Sdk.props"
-                TemplateKey="{{ TmlBuildSdkVersion }}"
-                TemplateValue="$(TmlBuildVersion)"/>
-
-        <TemplateFile
-                InputFile="SdkSource\Sdk.targets"
-                OutputFile="$(_SdkRoot)Sdk.targets"
-                TemplateKey="{{ TmlBuildSdkVersion }}"
-                TemplateValue="$(TmlBuildVersion)"/>
-
-        <!-- MSBuild implementation -->
+        <Copy SourceFiles="@(_SdkFile)" SkipUnchangedFiles="true"
+              DestinationFiles="@(_SdkFile->'$(_SdkRoot)%(Destination)%(RecursiveDir)%(Filename)%(Extension)')">
+            <Output TaskParameter="CopiedFiles" ItemName="FileWrites"/>
+        </Copy>
+        <TemplateFile InputFile="SdkSource\Sdk.props" OutputFile="$(_SdkRoot)Sdk.props"
+                      TemplateKey="{{ TmlBuildSdkVersion }}" TemplateValue="$(TmlBuildVersion)"/>
         <ItemGroup>
-            <_MSBuildDlls Include="..\Tomat.TML.Build.MSBuild\bin\$(Configuration)\$(TargetFramework)\*.dll"/>
+            <FileWrites Include="$(_SdkRoot)Sdk.props"/>
         </ItemGroup>
-        <Copy SourceFiles="@(_MSBuildDlls)" DestinationFolder="$(_SdkRoot)"/>
-
-        <!-- Analyzers -->
-        <ItemGroup>
-            <_AnalyzerDlls Include="..\Tomat.TML.Build.Analyzers\bin\$(Configuration)\*.dll"/>
-        </ItemGroup>
-        <Copy SourceFiles="@(_AnalyzerDlls)" DestinationFolder="$(_SdkRoot)analyzers\"/>
-
-        <ItemGroup>
-            <_BootstrapFiles Include="..\Tomat.TML.ClientBootstrap\bin\$(Configuration)\net8.0\**\*"/>
-            <_BootstrapFilesNet10 Include="..\Tomat.TML.ClientBootstrap\bin\$(Configuration)\net10.0\**\*"/>
-        </ItemGroup>
-        <Copy SourceFiles="@(_BootstrapFiles)" DestinationFolder="$(_SdkRoot)bootstrap\"/>
-        <Copy SourceFiles="@(_BootstrapFilesNet10)" DestinationFolder="$(_SdkRoot)bootstrap10\"/>
     </Target>
 
-    <ItemGroup>
-        <!-- Add SDK targets and props. -->
-        <!-- Also adds all the files we copy over. -->
-        <None Include="Sdk\**\*" Pack="true" PackagePath="Sdk"/>
-        <!--
-        <None Update="SdkSource\Sdk.props">
-            <Pack>true</Pack>
-            <PackagePath>Sdk</PackagePath>
-        </None>
-        <None Update="SdkSource\Sdk.targets">
-            <Pack>true</Pack>
-            <PackagePath>Sdk</PackagePath>
-        </None>
-        -->
-    </ItemGroup>
-
-    <ItemGroup>
-        <ProjectReference Include="..\Tomat.TML.Build.MSBuild\Tomat.TML.Build.MSBuild.csproj"/>
-    </ItemGroup>
-
-    <!-- Build target dependencies -->
-    <Target Name="BuildDependencies" BeforeTargets="Build;StageSdkLayout">
-        <MSBuild Projects="$(MSBuildProjectDirectory)\..\Tomat.TML.Build.Analyzers\Tomat.TML.Build.Analyzers.csproj"
-                 Targets="Build"
-                 Properties="Configuration=$(Configuration)"/>
-
-        <MSBuild Projects="$(MSBuildProjectDirectory)\..\Tomat.TML.ClientBootstrap\Tomat.TML.ClientBootstrap.csproj"
-                 Targets="Build"
-                 Properties="Configuration=$(Configuration)"/>
+    <!-- We need to collect the layout at pack time since evaluation time may
+         not yet have the files that we need (especially in a clean checkout or
+         working tree). -->
+    <Target Name="CollectSdkFiles" BeforeTargets="_GetPackageFiles" DependsOnTargets="StageSdkLayout">
+        <ItemGroup>
+            <_Required Include="Sdk.props;Sdk.targets;Tomat.TML.Build.MSBuild.dll"/>
+            <_Required Include="analyzers\Tomat.TML.Build.Analyzers.dll;native\fxc.exe;native\d3dcompiler_47.dll"/>
+            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.dll;bootstrap10\Tomat.TML.ClientBootstrap.dll"/>
+            <None Include="$(OutputPath)Sdk\**\*" Pack="true" PackagePath="Sdk"/>
+        </ItemGroup>
+        <Error Condition="!Exists('$(OutputPath)Sdk\%(_Required.Identity)')" Text="Missing required SDK file: %(_Required.Identity)"/>
     </Target>
 
 </Project>
