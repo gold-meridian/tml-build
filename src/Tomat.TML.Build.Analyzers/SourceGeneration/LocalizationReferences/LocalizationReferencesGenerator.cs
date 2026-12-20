@@ -41,42 +41,37 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
             context.AnalyzerConfigOptionsProvider,
             context.CompilationProvider
         );
-        var hjsonFilesProvider = context.AdditionalTextsProvider.Where(text => text.Path.EndsWith(".hjson")).Collect();
+        var keysByFile =
+            context.AdditionalTextsProvider
+                   .Where(static file => file.Path.EndsWith(".hjson", StringComparison.OrdinalIgnoreCase))
+                   .Select(GetKeysFromFile);
 
         context.RegisterSourceOutput(
-            hjsonFilesProvider.Combine(rootNamespaceProvider),
-            (ctx, tuple) =>
+            keysByFile.Collect().Combine(rootNamespaceProvider),
+            static (ctx, inputs) =>
             {
-                var (additionalTexts, rootNamespace) = tuple;
+                var (files, rootNamespace) = inputs;
                 ctx.AddSource(
                     "LocalizationReferences.g.cs",
-                    GenerateLocalization(additionalTexts, rootNamespace, ctx.CancellationToken)
+                    GenerateLocalization(files, rootNamespace, ctx.CancellationToken)
                 );
             }
         );
     }
 
     private static string GenerateLocalization(
-        ImmutableArray<AdditionalText> texts,
+        ImmutableArray<Dictionary<string, string>> files,
         string rootNamespace,
         CancellationToken token
     )
     {
         var localizationKeys = new Dictionary<string, string>();
 
-        foreach (var text in texts)
+        foreach (var keys in files)
         {
-            // Validated in a compiler pre-build step.
-            /*
-            if (!HjsonValidator.ValidateHjsonFile(text.FullPath))
-            {
-                continue;
-            }
-            */
-
             token.ThrowIfCancellationRequested();
 
-            foreach (var localizationKey in GetKeysFromFile(text, token))
+            foreach (var localizationKey in keys)
             {
                 if (!localizationKeys.ContainsKey(localizationKey.Key))
                 {
