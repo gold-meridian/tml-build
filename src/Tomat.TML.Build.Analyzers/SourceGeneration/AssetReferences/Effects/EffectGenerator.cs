@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text;
 using GoldMeridian.PaintLabel;
 using GoldMeridian.PaintLabel.IO;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
@@ -218,8 +217,6 @@ internal sealed class EffectGenerator : IAssetGenerator
 
     public string GenerateCode(string assemblyName, AssetFile asset, string indent)
     {
-        const string type = "Microsoft.Xna.Framework.Graphics.Effect";
-
         var sb = new StringBuilder();
 
 #pragma warning disable RS1035
@@ -482,13 +479,7 @@ internal sealed class EffectGenerator : IAssetGenerator
 
         sb.AppendLine($"{indent}}}");
         sb.AppendLine();
-        var assetPath = Path.ChangeExtension(asset.Path.RelativeOrFullPath.Replace('\\', '/'), null);
-        var key = SymbolDisplay.FormatLiteral($"{assemblyName}/{assetPath}", true);
-        sb.AppendLine($"{indent}public const string KEY = {key};");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}public static ReLogic.Content.Asset<{type}> Asset => lazy.Value;");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}private static readonly System.Lazy<ReLogic.Content.Asset<{type}>> lazy = new(() => Terraria.ModLoader.ModContent.Request<{type}>(KEY, ReLogic.Content.AssetRequestMode.ImmediateLoad));");
+        sb.AppendLine(asset.GenerateAssetAccessors("global::Microsoft.Xna.Framework.Graphics.Effect", indent, immediateLoad: true));
         sb.AppendLine();
 
         var passNames = new HashSet<string>();

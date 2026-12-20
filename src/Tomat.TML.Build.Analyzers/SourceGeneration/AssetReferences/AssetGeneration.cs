@@ -1,97 +1,140 @@
-﻿namespace Tomat.TML.Build.Analyzers.SourceGeneration;
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
 /// <summary>
-///     Represents a known range of variants.
+///     An inclusive range shared by the numbered variants of a single asset.
 /// </summary>
-/// <param name="Start">The start of the range.</param>
-/// <param name="End">The end of the range.</param>
 public readonly record struct VariantData(int Start, int End)
 {
-    /// <summary>
-    ///     The total length of the range; that is, the number of assets
-    ///     included within it.
-    /// </summary>
     public int Count => End - Start + 1;
 }
 
 /// <summary>
-///     Represents a path to an asset on disk.
+///     A project resource input.  Relative paths always use forward slashes.
 /// </summary>
-/// <param name="fullPath">The full path to the asset.</param>
-/// <param name="relativePath">
-///     The relative (from the designated mod root) path to the asset.
-/// </param>
 public sealed class AssetPath(string fullPath, string? relativePath)
 {
-    /// <summary>
-    ///     The full path to the asset.
-    /// </summary>
+    internal AdditionalText? Source { get; init; }
+
     public string FullPath => fullPath;
 
-    /// <summary>
-    ///     The relative path to the asset.
-    /// </summary>
-    public string? RelativePath { get; set; } = relativePath;
+    public string? RelativePath => relativePath;
 
-    /// <summary>
-    ///     The relative path to the asset, unless it is <see langword="null"/>,
-    ///     in which case the full path is used instead.
-    /// </summary>
     public string RelativeOrFullPath => RelativePath ?? FullPath;
+
+    public string ReadText(CancellationToken cancellationToken = default)
+    {
+        return Source?.GetText(cancellationToken)?.ToString()
+            ?? throw new InvalidOperationException($"Unable to read '{FullPath}' as text");
+    }
 }
 
 /// <summary>
-///     An asset (or group of assets, see <see cref="VariantData"/>) which
-///     exists on disk, containing an associated <see cref="Generator"/> and
-///     known <see cref="Variants"/>.
+///     The asset generation context shared by every asset generator.
+///     <br />
+///     Do not retain this between builds!
 /// </summary>
-/// <param name="Name">The name of the asset.</param>
-/// <param name="Path">The path to the asset relative to the mod root.</param>
-/// <param name="Generator">
-///     The generator used to generate a reference to it in code.
-/// </param>
-/// <param name="Variants">Known variant range, if applicable.</param>
+public sealed class AssetGenerationContext
+{
+    public string AssemblyName { get; }
+
+    public string RootNamespace { get; }
+
+    public string ProjectDirectory { get; }
+
+    public CancellationToken CancellationToken { get; }
+
+    /// <summary>
+    ///     All distinct, project-local file inputs.
+    /// </summary>
+    public IReadOnlyList<AssetPath> AdditionalFiles { get; }
+
+    /// <summary>
+    ///     All generator-matched asset files; files that may be handled by any
+    ///     loaded asset generators.
+    /// </summary>
+    public IReadOnlyList<AssetFile> Assets { get; }
+
+    private readonly List<AssetFile> assets = [];
+
+    internal AssetGenerationContext(
+        string assemblyName,
+        string rootNamespace,
+        string directory,
+        IReadOnlyList<AssetPath> files,
+        CancellationToken token
+    )
+    {
+        AssemblyName = assemblyName;
+        RootNamespace = rootNamespace;
+        ProjectDirectory = directory;
+        AdditionalFiles = files;
+        Assets = assets.AsReadOnly();
+        CancellationToken = token;
+    }
+
+    internal void Add(AssetFile file)
+    {
+        assets.Add(file);
+    }
+}
+
 public readonly record struct AssetFile(
     string Name,
     AssetPath Path,
     IAssetGenerator Generator,
+    AssetGenerationContext Context,
     VariantData? Variants = null
-);
+)
+{
+    public string Key => $"{Context.AssemblyName}/{System.IO.Path.ChangeExtension(Path.RelativeOrFullPath, null)}";
 
-/// <summary>
-///     Handles generating code references to assets from a path.
-/// </summary>
+    /// <summary>
+    ///     The asset key as a quoted and escaped string literal for safe code
+    ///     inclusion.
+    /// </summary>
+    public string KeyLiteral => SymbolDisplay.FormatLiteral(Key, true);
+
+    // / <summary>Emit the usual KEY, Asset and lazy members for a ReLogic asset.</summary>
+    /// <summary>
+    ///     Emits the default <c>KEY</c>, <c>Asset</c>, and <c>lazy</c> members
+    ///     for a ReLogic <c>Asset{T}</c>.
+    /// </summary>
+    public string GenerateAssetAccessors(string type, string indent, bool immediateLoad = false)
+    {
+        var mode = immediateLoad ? ", global::ReLogic.Content.AssetRequestMode.ImmediateLoad" : "";
+        return
+            $"""
+             {indent}public const string KEY = {KeyLiteral};
+
+             {indent}public static global::ReLogic.Content.Asset<{type}> Asset => lazy.Value;
+
+             {indent}private static readonly global::System.Lazy<global::ReLogic.Content.Asset<{type}>> lazy = new(() => global::Terraria.ModLoader.ModContent.Request<{type}>(KEY{mode}));
+             """;
+    }
+}
+
 public interface IAssetGenerator
 {
-    /// <summary>
-    ///     Whether the asset at the <paramref name="path"/> is eligible for
-    ///     generation using this generator.
-    /// </summary>
-    /// <param name="path">The path to the asset.</param>
-    /// <returns></returns>
     bool Eligible(AssetPath path);
 
-    /// <summary>
-    ///     Whether the asset at the given path is valid for containing
-    ///     variants.  For example, a texture generator may permit all textures
-    ///     to be considered for variant generation, but a sound generator may
-    ///     only permit sound effects and not music.
-    /// </summary>
-    /// <param name="path">The path to the asset.</param>
-    /// <returns>
-    ///     Whether this asset qualifies to be considered for variant
-    ///     consideration.
-    /// </returns>
     bool PermitsVariant(string path);
 
-    /// <summary>
-    ///     Generates code referencing the <paramref name="asset"/>.
-    /// </summary>
-    /// <param name="assemblyName">
-    ///     The assembly name of the project, corresponding to the mod name.
-    /// </param>
-    /// <param name="asset">The asset file.</param>
-    /// <param name="indent">The indentation level.</param>
-    /// <returns>Formatted C# code referencing the asset.</returns>
     string GenerateCode(string assemblyName, AssetFile asset, string indent);
+}
+
+public abstract class AssetGenerator : IAssetGenerator
+{
+    public abstract bool Eligible(AssetPath path);
+
+    public virtual bool PermitsVariant(string path) => false;
+
+    public virtual IReadOnlyList<string> ReservedMemberNames => ["KEY", "Asset", "lazy"];
+
+    public abstract string GenerateCode(string assemblyName, AssetFile asset, string indent);
 }

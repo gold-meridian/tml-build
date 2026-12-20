@@ -22,14 +22,12 @@ internal sealed class SoundGenerator : IAssetGenerator
     {
         var sb = new StringBuilder();
 
-        var assetPath = Path.ChangeExtension(asset.Path.RelativeOrFullPath.Replace('\\', '/'), null);
-        var key = SymbolDisplay.FormatLiteral($"{assemblyName}/{assetPath}", true);
-        sb.AppendLine($"{indent}public const string KEY = {key};");
+        sb.AppendLine($"{indent}public const string KEY = {asset.KeyLiteral};");
         sb.AppendLine();
 
         if (asset.Path.RelativeOrFullPath.Contains("Music"))
         {
-            var addMusicPath = SymbolDisplay.FormatLiteral(assetPath, true);
+            var addMusicPath = SymbolDisplay.FormatLiteral(Path.ChangeExtension(asset.Path.RelativeOrFullPath, null), true);
             sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
             sb.AppendLine($"{indent}private sealed partial class Loader : Terraria.ModLoader.ILoadable");
             sb.AppendLine($"{indent}{{");

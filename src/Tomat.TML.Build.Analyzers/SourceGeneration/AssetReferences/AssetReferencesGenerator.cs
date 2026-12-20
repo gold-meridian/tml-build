@@ -5,351 +5,254 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using Microsoft.CodeAnalysis;
 
 namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
-internal sealed record PathNode(
-    string Name,
-    Dictionary<string, PathNode> Nodes,
-    List<AssetFile> Files
-);
-
-/// <summary>
-///     Generates strongly-typed references to known asset names.
-///     <br />
-///     Provides direct access to their value (lazily-loaded), as well as
-///     potentially additional type-safe bindings depending on the file type.
-/// </summary>
-public abstract class AssetReferencesGenerator : IIncrementalGenerator
+[Generator]
+public sealed class AssetReferencesGenerator : IIncrementalGenerator
 {
-    private static readonly Regex end_number_regex = new(@"^(.*[^0-9])([0-9]+)$", RegexOptions.Compiled);
-
-    private static readonly char[] number_chars = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-
-    public abstract IAssetGenerator[] Generators { get; }
-
-    protected virtual string[] GetReservedMemberNames(AssetFile asset)
+    private sealed class Node
     {
-        return [];
+        public Dictionary<string, Node> Children { get; } = new();
+
+        public List<(AssetFile File, string? Variant)> Files { get; } = [];
+
+        public Dictionary<(IAssetGenerator, string), VariantData> Variants { get; } = new();
+
+        public void Add(AssetFile file)
+        {
+            var path = file.Path.RelativeOrFullPath;
+            var node = this;
+
+            var start = 0;
+            int slash;
+            while ((slash = path.IndexOf('/', start)) >= 0)
+            {
+                var segment = path[start..slash];
+                if (!node.Children.TryGetValue(segment, out var child))
+                {
+                    node.Children.Add(segment, child = new Node());
+                }
+
+                node = child;
+                start = slash + 1;
+            }
+
+            // Index variants while inserting.
+            string? variant = null;
+            if (file.Generator.PermitsVariant(path))
+            {
+                var match = variant_suffix.Match(file.Name);
+                if (match.Success && int.TryParse(match.Groups[2].Value, out var index) && index < int.MaxValue)
+                {
+                    variant = match.Groups[1].Value;
+                    var key = (file.Generator, variant);
+                    {
+                        node.Variants[key] = node.Variants.TryGetValue(key, out var range)
+                            ? new VariantData(Math.Min(range.Start, index), Math.Max(range.End, index))
+                            : new VariantData(index, index);
+                    }
+                }
+            }
+
+            node.Files.Add((file, variant));
+        }
     }
 
-    void IIncrementalGenerator.Initialize(
-        IncrementalGeneratorInitializationContext context
-    )
+    private static readonly Regex variant_suffix = new("^(.*[^0-9])([0-9]+)$", RegexOptions.Compiled);
+
+    void IIncrementalGenerator.Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var rootNamespaceProvider = AdditionalValueProviders.GetRootNamespaceOrAssemblyName(
+        var assemblyName = context.CompilationProvider.Select(static (c, _) => c.AssemblyName ?? "");
+        var rootNamespace = AdditionalValueProviders.GetRootNamespaceOrAssemblyName(
             context.AnalyzerConfigOptionsProvider,
             context.CompilationProvider
         );
-
-        var assemblyNameProvider = context.CompilationProvider.Select(
-            static (compilation, _) => compilation.AssemblyName ?? throw new InvalidOperationException("Cannot generate asset references for compilation without assembly name")
+        var projectDir = context.AnalyzerConfigOptionsProvider.Select(
+            static (config, _) =>
+            {
+                config.GlobalOptions.TryGetValue("build_property.ProjectDir", out var projectDir);
+                return string.IsNullOrEmpty(projectDir) ? "" : projectDir!.TrimEnd('/', '\\') + Path.DirectorySeparatorChar;
+            }
         );
 
-        var filesProvider = context.AdditionalTextsProvider.Select(
-            static (file, _) => new AssetPath(file.Path, relativePath: null)
-        ).Where(path => Generators.Any(g => g.Eligible(path))).Select((x, _) => x.FullPath);
-
-        var projectDirProvider = context.AnalyzerConfigOptionsProvider.Select(
-            static (options, _) => options.GlobalOptions.TryGetValue("build_property.ProjectDir", out var projectDir)
-                ? projectDir
-                : throw new InvalidOperationException("Cannot generate asset references for compilation without project directory")
-        );
-
+        var assetPaths =
+            context.AdditionalTextsProvider.Combine(projectDir)
+                   .Select(static (pair, _) => Resolve(pair.Left, pair.Right));
+        var projectInfo = assemblyName.Combine(rootNamespace).Combine(projectDir);
+        var assets = assetPaths.Where(static x => x.RelativePath is not null);
         context.RegisterSourceOutput(
-            rootNamespaceProvider.Combine(
-                assemblyNameProvider.Combine(
-                    filesProvider.Collect().Combine(
-                        projectDirProvider
-                    )
-                )
-            ),
-            (ctx, tuple) =>
+            assets.Collect().Combine(projectInfo),
+            static (ctx, inputs) =>
             {
-                var (rootNamespace, (assemblyName, (files, projectDir))) = tuple;
-
-                var generators = Generators;
-                var root = CreateAssetTree(generators, files, projectDir, ctx.CancellationToken);
-
-                ctx.AddSource(
-                    "AssetReferences.g.cs",
-                    GenerateAssetFile(generators, rootNamespace, assemblyName, root, ctx.CancellationToken)
-                );
+                var (assets, ((assemblyName, rootNamespace), directory)) = inputs;
+                Generate(ctx, assets, assemblyName, rootNamespace, directory);
             }
         );
-
-        return;
-
-        static PathNode CreateAssetTree(
-            IAssetGenerator[] generators,
-            ImmutableArray<string> paths,
-            string projectDir,
-            CancellationToken token
-        )
-        {
-            var rootNode = new PathNode("Root", [], []);
-
-            var uniquePaths = new List<AssetPath>();
-            foreach (var path in paths.Distinct(StringComparer.InvariantCultureIgnoreCase))
-            {
-                uniquePaths.Add(new AssetPath(path, relativePath: null));
-            }
-
-            foreach (var path in uniquePaths)
-            {
-                token.ThrowIfCancellationRequested();
-
-                if (!Path.IsPathRooted(path.FullPath))
-                {
-                    // Assume relative to project dir already.
-                    path.RelativePath = path.FullPath;
-                }
-                else if (path.FullPath.StartsWith(projectDir))
-                {
-                    path.RelativePath = path.FullPath[projectDir.Length..];
-                }
-                else
-                {
-                    // File is not eligible.
-                    // TODO: Look into using the exact same assumptions as TMOD
-                    //       packing?
-                    continue;
-                }
-
-                path.RelativePath = path.RelativePath.Replace('\\', '/');
-
-                if (!Eligible(generators, path, out var reference))
-                {
-                    continue;
-                }
-
-                var pathNodes = path.RelativePath.Split('/');
-                var fileName = Path.GetFileNameWithoutExtension(path.RelativeOrFullPath);
-
-                var currentNode = rootNode;
-                for (var i = 0; i < pathNodes.Length - 1; i++) // -1 to exclude the file name
-                {
-                    var directoryName = pathNodes[i];
-
-                    if (!currentNode.Nodes.TryGetValue(directoryName, out var value))
-                    {
-                        value = new PathNode(directoryName, [], []);
-                        currentNode.Nodes[directoryName] = value;
-                    }
-
-                    currentNode = value;
-                }
-
-                var assetFile = new AssetFile(fileName, path, reference);
-                currentNode.Files.Add(assetFile);
-            }
-
-            return rootNode;
-        }
-
-        static bool Eligible(IAssetGenerator[] generators, AssetPath path, out IAssetGenerator generator)
-        {
-            foreach (var assetReference in generators)
-            {
-                if (!assetReference.Eligible(path))
-                {
-                    continue;
-                }
-
-                generator = assetReference;
-                return true;
-            }
-
-            generator = null!;
-            return false;
-        }
     }
 
-    private string GenerateAssetFile(
-        IAssetGenerator[] generators,
-        string rootNamespace,
+    private static AssetPath Resolve(AdditionalText file, string directory)
+    {
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var path = file.Path;
+        var relative = !Path.IsPathRooted(path) ? path
+            : directory.Length > 0 && path.StartsWith(directory, comparison) ? path[directory.Length..]
+            : null;
+
+        return new AssetPath(path, relative?.Replace('\\', '/'))
+        {
+            Source = file,
+        };
+    }
+
+    private static void Generate(
+        SourceProductionContext output,
+        ImmutableArray<AssetPath> files,
         string assemblyName,
-        PathNode root,
-        CancellationToken token
+        string rootNamespace,
+        string directory
     )
     {
-        return
-            $$"""
-              #nullable enable
-              #pragma warning disable CS8981
+        var extensions = new AssetExtensions(output);
+        var generators = (List<IAssetGenerator>)
+        [
+            new TextureGenerator(),
+            new SoundGenerator(),
+            new EffectGenerator(),
+        ];
 
-              global using static {{rootNamespace}}.Core.AssetReferences;
-
-              namespace {{rootNamespace}}.Core;
-
-              // !! If files are randomly appearing following the Name_Directory
-              // pattern and then disappearing, please report it. !!
-
-              // Using the following generators ({{generators.Length}}):
-              {{string.Join("\n", generators.Select(x => $"// - {x.GetType().FullName}"))}}
-
-              // ReSharper disable InconsistentNaming
-              internal static partial class AssetReferences
-              {
-              {{GenerateTextFromPathNode(assemblyName, root, token, "AssetReferences")}}
-              }
-              """;
-
-        string GenerateTextFromPathNode(
-            string assemblyName,
-            PathNode root,
-            CancellationToken token,
-            string nodeTypeName,
-            int depth = 0,
-            IReadOnlyList<string>? pathSegments = null,
-            IReadOnlyList<string>? ancestors = null
-        )
+        var token = output.CancellationToken;
+        var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var seen = new HashSet<string>(comparer);
+        var inputs = files.Where(file => seen.Add(file.RelativeOrFullPath)).ToList().AsReadOnly();
+        var context = new AssetGenerationContext(assemblyName, rootNamespace, directory, inputs, token);
+        var root = new Node();
+        foreach (var file in inputs)
         {
             token.ThrowIfCancellationRequested();
-
-            pathSegments ??= [];
-            ancestors ??= [];
-            var usedNames = new HashSet<string>(StringComparer.Ordinal);
-
-            var indent = new string(' ', depth * 4);
-            var sb = new StringBuilder();
-
-            if (depth != 0)
+            foreach (var generator in generators)
             {
-                sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
-                sb.AppendLine($"{indent}public static partial class {nodeTypeName}");
-                sb.AppendLine($"{indent}{{");
+                try
+                {
+                    if (!generator.Eligible(file))
+                    {
+                        continue;
+                    }
+
+                    var asset = new AssetFile(Path.GetFileNameWithoutExtension(file.RelativeOrFullPath), file, generator, context);
+                    {
+                        root.Add(asset);
+                        context.Add(asset);
+                    }
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    extensions.Report(generator, file, e);
+                }
+
+                break;
+            }
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("#nullable enable");
+        sb.AppendLine();
+        sb.AppendLine("#pragma warning disable CS8981");
+        sb.AppendLine();
+        sb.AppendLine($"global using static {rootNamespace}.Core.AssetReferences;");
+        sb.AppendLine();
+        sb.AppendLine($"namespace {rootNamespace}.Core;");
+        sb.AppendLine();
+        sb.AppendLine("[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
+        sb.AppendLine("internal static partial class AssetReferences");
+        sb.AppendLine("{");
+        {
+            EmitNode(root, "    ", ["Root"], ["AssetReferences"]);
+        }
+        sb.AppendLine("}");
+
+        output.AddSource("AssetReferences.g.cs", sb.ToString());
+        return;
+
+        void EmitNode(Node node, string indent, string[] segments, string[] ancestors)
+        {
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (file, variant) in node.Files)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    var reserved = ancestors.Concat(ReservedNames(file)).ToArray();
+                    var name = NameSanitizer.MakeUniqueIdentifier(file.Name, segments, used, reserved);
+                    if (variant is not null && node.Variants.TryGetValue((file.Generator, variant), out var data))
+                    {
+                        node.Variants.Remove((file.Generator, variant));
+
+                        var group = file with
+                        {
+                            Name = variant,
+                            Path = new AssetPath(StripIndex(file.Path.FullPath), StripIndex(file.Path.RelativeOrFullPath)),
+                            Variants = data,
+                        };
+                        {
+                            EmitFile(group, NameSanitizer.MakeUniqueIdentifier(variant, segments, used, reserved), indent);
+                        }
+
+                        string StripIndex(string path)
+                        {
+                            var extension = Path.GetExtension(path);
+                            return path[..^(extension.Length + file.Name.Length - variant.Length)] + extension;
+                        }
+                    }
+
+                    EmitFile(file, name, indent);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    extensions.Report(file.Generator, file.Path, e);
+                }
             }
 
-            var newPathSegments = pathSegments.Concat([root.Name]).ToArray();
-            var newAncestors = ancestors.Concat([nodeTypeName]).ToArray();
-
-            var seenVariantBases = new HashSet<string>();
-
-            for (var i = 0; i < root.Files.Count; i++)
+            foreach (var child in node.Children)
             {
                 token.ThrowIfCancellationRequested();
 
-                var file = root.Files[i];
-                var reservedLeafNames = newAncestors.Concat(GetReservedMemberNames(file)).ToArray();
-                var fileTypeName = NameSanitizer.MakeUniqueIdentifier(
-                    file.Name,
-                    newPathSegments,
-                    usedNames,
-                    reservedLeafNames
-                );
+                var name = NameSanitizer.MakeUniqueIdentifier(child.Key, segments, used, [ancestors[^1]]);
 
-                if (file.Generator.PermitsVariant(file.Path.RelativeOrFullPath))
+                sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
+                sb.AppendLine($"{indent}public static partial class {name}");
+                sb.AppendLine($"{indent}{{");
                 {
-                    var numberMatch = end_number_regex.Match(file.Name);
-                    if (numberMatch.Success && int.TryParse(numberMatch.Groups[2].Value, out var index) && index < int.MaxValue)
-                    {
-                        var trimmedName = numberMatch.Groups[1].Value;
-
-                        if (seenVariantBases.Add(trimmedName))
-                        {
-                            var pathExt = Path.GetExtension(file.Path.RelativeOrFullPath);
-
-                            var variantFile = file with
-                            {
-                                Name = trimmedName,
-                                Path = new AssetPath(
-                                    Path.ChangeExtension(file.Path.FullPath, null).TrimEnd(number_chars) + pathExt,
-                                    Path.ChangeExtension(file.Path.RelativeOrFullPath, null).TrimEnd(number_chars) + pathExt
-                                ),
-                                Variants = GetVariantData(root.Files, file, trimmedName),
-                            };
-
-                            var uniqueVariantName = NameSanitizer.MakeUniqueIdentifier(
-                                trimmedName,
-                                newPathSegments,
-                                usedNames,
-                                reservedLeafNames
-                            );
-
-                            sb.AppendLine($"{indent}    [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
-                            sb.AppendLine($"{indent}    public static partial class {uniqueVariantName}");
-                            sb.AppendLine($"{indent}    {{");
-
-                            sb.AppendLine(variantFile.Generator.GenerateCode(assemblyName, variantFile, $"{indent}        "));
-
-                            sb.AppendLine($"{indent}    }}");
-                            sb.AppendLine();
-                        }
-                    }
+                    EmitNode(child.Value, indent + "    ", [.. segments, child.Key], [.. ancestors, name]);
                 }
-
-                sb.AppendLine($"{indent}    [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
-                sb.AppendLine($"{indent}    public static partial class {fileTypeName}");
-                sb.AppendLine($"{indent}    {{");
-
-                sb.AppendLine(file.Generator.GenerateCode(assemblyName, file, $"{indent}        "));
-
-                sb.AppendLine($"{indent}    }}");
-
-                if (i != root.Files.Count - 1)
-                {
-                    sb.AppendLine();
-                }
-            }
-
-            if (root.Files.Count > 0 && root.Nodes.Count > 0)
-            {
-                sb.AppendLine();
-            }
-
-            var j = 0;
-            foreach (var node in root.Nodes.Values)
-            {
-                if (j++ != 0)
-                {
-                    sb.AppendLine();
-                }
-
-                sb.AppendLine(
-                    GenerateTextFromPathNode(
-                        assemblyName,
-                        node,
-                        token,
-                        NameSanitizer.MakeUniqueIdentifier(node.Name, newPathSegments, usedNames, [nodeTypeName]),
-                        depth + 1,
-                        newPathSegments,
-                        newAncestors
-                    )
-                );
-            }
-
-            if (depth != 0)
-            {
                 sb.AppendLine($"{indent}}}");
             }
+        }
 
-            return sb.ToString().TrimEnd();
+        void EmitFile(AssetFile file, string name, string indent)
+        {
+            var body = file.Generator.GenerateCode(assemblyName, file, indent + "    ");
+
+            sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
+            sb.AppendLine($"{indent}public static partial class {name}");
+            sb.AppendLine($"{indent}{{");
+            {
+                sb.AppendLine(body);
+            }
+            sb.AppendLine($"{indent}}}");
         }
     }
 
-    private static VariantData GetVariantData(IEnumerable<AssetFile> files, AssetFile source, string assetName)
+    private static IReadOnlyList<string> ReservedNames(AssetFile file)
     {
-        var variantMin = int.MaxValue;
-        var variantMax = 0;
-
-        foreach (var file in files)
+        return file.Generator switch
         {
-            if (file.Generator != source.Generator)
-            {
-                continue;
-            }
-
-            var match = end_number_regex.Match(file.Name);
-            if (match.Success && match.Groups[1].Value == assetName && int.TryParse(match.Groups[2].Value, out var num) && num < int.MaxValue)
-            {
-                variantMin = Math.Min(variantMin, num);
-                variantMax = Math.Max(variantMax, num);
-            }
-        }
-
-        return new VariantData(Start: variantMin, End: variantMax);
+            AssetGenerator custom => custom.ReservedMemberNames,
+            EffectGenerator => ["KEY", "Asset", "lazy", "Parameters"],
+            SoundGenerator when file.Path.RelativeOrFullPath.Contains("Music") => ["KEY", "Asset", "lazy", "Loader", "Slot"],
+            SoundGenerator => ["KEY", "Asset"],
+            _ => ["KEY", "Asset", "lazy"],
+        };
     }
 }

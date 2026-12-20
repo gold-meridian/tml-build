@@ -29,6 +29,9 @@
     </ItemGroup>
 
     <ItemGroup>
+        <AdditionalFiles Include="AnalyzerReleases.Shipped.md"/>
+        <AdditionalFiles Include="AnalyzerReleases.Unshipped.md"/>
+
         <Compile Include="..\Tomat.TML.Build.Common\Assets\Localization\GameCultureParser.cs"/>
     </ItemGroup>
 
