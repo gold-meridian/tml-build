@@ -4,6 +4,7 @@ using System.IO;
 using Microsoft.Build.Framework;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Tomat.TML.Build.Common.Utilities;
 
 namespace Tomat.TML.Build.MSBuild.Tasks;
 
@@ -50,7 +51,11 @@ public sealed class LaunchSettingsTask : BaseTask
             // because VS references an older version of Newtonsoft.Json which
             // only has that one for formatting.
             var lsText = launchSettings.ToString(Formatting.Indented, []);
-            File.WriteAllText(launchSettingsPath, lsText);
+            if (lsText != launchSettingsJson)
+            {
+                CacheFiles.Publish(launchSettingsPath, x => File.WriteAllText(x, lsText));
+            }
+
             return true;
         }
         catch (Exception e)
@@ -75,7 +80,7 @@ public sealed class LaunchSettingsTask : BaseTask
 
                 // The requesting mod.
                 "--mod", "$(AssemblyName)",
-                
+
                 "--sdk-natives-directory", "\"$(TmlBuildNativeRoot).\"",
                 "--tml-build-version", "$(TmlBuildSdkVersion)",
                 "--tml-version", "$(TmlVersion)",

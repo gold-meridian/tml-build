@@ -146,7 +146,7 @@ public sealed class PackageModTask : BaseTask
             return true;
         }
 
-        EnableMod(AssemblyName, modsDir);
+        EnableMod(AssemblyName, modsDir, cache.RootDirectory);
 
         return true;
     }
@@ -188,7 +188,7 @@ public sealed class PackageModTask : BaseTask
             || Path.GetFileName(resourcePath) == "Thumbs.db";
     }
 
-    private void EnableMod(string modName, string modsDir)
+    private void EnableMod(string modName, string modsDir, string cacheDirectory)
     {
         var enabledPath = Path.Combine(modsDir, "enabled.json");
         if (!File.Exists(enabledPath))
@@ -199,7 +199,10 @@ public sealed class PackageModTask : BaseTask
 
         try
         {
-            var enabled = JsonConvert.DeserializeObject<List<string>>(File.ReadAllText(enabledPath)) ?? [];
+            // Wait to write for any parallel builds.
+            using var guard = CacheFiles.Acquire(Path.Combine(cacheDirectory, "enabled.json"));
+
+            var enabled = JsonConvert.DeserializeObject<List<string>>(File.ReadAllText(enabledPath)) ?? throw new InvalidDataException($"Expected a mod list in '{enabledPath}'");
             if (enabled.Contains(modName))
             {
                 Log.LogMessage("Mod already enabled, skipping...");
@@ -207,7 +210,7 @@ public sealed class PackageModTask : BaseTask
             }
 
             enabled.Add(modName);
-            File.WriteAllText(enabledPath, JsonConvert.SerializeObject(enabled, Formatting.Indented));
+            CacheFiles.Publish(enabledPath, x => File.WriteAllText(x, JsonConvert.SerializeObject(enabled, Formatting.Indented)));
         }
         catch (Exception e)
         {
