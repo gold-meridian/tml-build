@@ -38,6 +38,8 @@ public sealed class PackageModTask : BaseTask
     [Required]
     public string TmlVersion { get; set; } = string.Empty;
 
+    public string? TmlVersionResolved { get; set; }
+
     public string TmodOutputPath { get; set; } = string.Empty;
 
     [Required]
@@ -48,7 +50,7 @@ public sealed class PackageModTask : BaseTask
 
     protected override bool Run()
     {
-        var cache = VersionManager.ReadOrCreateVersionCache(VersionManager.DefaultCacheDir, TmlVersion, new Logger(Log));
+        var cache = VersionManager.ReadCachedVersions(VersionManager.DefaultCacheDir);
 
         if (string.IsNullOrEmpty(TmodOutputPath))
         {
@@ -243,6 +245,11 @@ public sealed class PackageModTask : BaseTask
 
     private Version GetTmlVersion(VersionCache cache, string tmlVersion)
     {
+        if (Version.TryParse(TmlVersionResolved, out var resolved))
+        {
+            return resolved;
+        }
+
         return tmlVersion.ToLowerInvariant() switch
         {
             "stable" => cache.StableVersion.ToSystemVersion(),

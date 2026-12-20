@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.IO.Compression;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -138,28 +137,54 @@ public class VersionCacheTests
         Assert.That(requests, Is.EqualTo(1));
     }
 
-    [Test]
-    public async Task ConcurrentPackagingPublishesOneCompleteArchive()
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task RestoreReusesExtractedVersionWithoutGeneratingPackages(bool legacy, bool nested)
     {
-        var cache = VersionManager.ReadCachedVersions(root);
-        var path = cache.GetVersionExtractDir(stable);
-        Directory.CreateDirectory(path);
+        var cache = LocalCache();
+        var path = Path.Combine(legacy ? root : cache.ExtractDir, stable.ToString());
+        if (nested)
+        {
+            path = Path.Combine(path, "Build");
+        }
 
+        Directory.CreateDirectory(path);
+        await File.WriteAllTextAsync(Path.Combine(path, "tMLMod.targets"), "<Project/>");
         Assert.That(cache.IsVersionExtracted(stable), Is.False);
 
-        await File.WriteAllTextAsync(Path.Combine(path, "tMLMod.targets"), "<Project/>");
         await File.WriteAllTextAsync(Path.Combine(path, "tModLoader.dll"), "test assembly");
+        var resolved = await VersionManager.EnsureVersionReadyAsync(logger, cache, "v2026.09.3.1");
 
-        await Parallel.ForAsync(0, 10, async (_, _) => await cache.EnsureVersionPackagedAsync(stable));
-        using var zip = ZipFile.OpenRead(cache.GetNupkgPath(stable));
         Assert.Multiple(
             () =>
             {
-                Assert.That(zip.GetEntry("lib/net8.0/tModLoader.dll"), Is.Not.Null);
-                Assert.That(zip.GetEntry("build/tModLoader.targets"), Is.Not.Null);
-                Assert.That(Directory.GetFiles(cache.FeedDir, "*.tmp"), Is.Empty);
+                Assert.That(resolved, Is.EqualTo(stable));
+                Assert.That(cache.GetVersionExtractDir(stable), Is.EqualTo(path));
+                Assert.That(cache.GetTargetsPath(stable), Is.EqualTo(Path.Combine(path, "tMLMod.targets")));
+                Assert.That(Directory.Exists(Path.Combine(root, "feed")), Is.False);
+                Assert.That(File.Exists(Path.Combine(root, "cached_versions")), Is.False);
             }
         );
+    }
+
+    [Test]
+    public async Task NewLayoutTakesPrecedenceOnlyWhenComplete()
+    {
+        var cache = LocalCache();
+        var current = Path.Combine(cache.ExtractDir, stable.ToString());
+        var legacy = Path.Combine(root, stable.ToString());
+        Directory.CreateDirectory(current);
+        Directory.CreateDirectory(legacy);
+
+        await File.WriteAllTextAsync(Path.Combine(legacy, "tMLMod.targets"), "<Project/>");
+        await File.WriteAllTextAsync(Path.Combine(legacy, "tModLoader.dll"), "old");
+        await File.WriteAllTextAsync(Path.Combine(current, "tMLMod.targets"), "<Project/>");
+        Assert.That(cache.GetVersionExtractDir(stable), Is.EqualTo(legacy));
+
+        await File.WriteAllTextAsync(Path.Combine(current, "tModLoader.dll"), "new");
+        Assert.That(cache.GetVersionExtractDir(stable), Is.EqualTo(current));
     }
 
     [Test]
@@ -180,11 +205,13 @@ public class VersionCacheTests
 
         VersionManager.WriteAliasProps(logger, old);
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(ReadStableAlias(), Is.EqualTo(stable.ToString()));
-            Assert.That(File.GetLastWriteTimeUtc(AliasPath), Is.EqualTo(stamp));
-        });
+        Assert.Multiple(
+            () =>
+            {
+                Assert.That(ReadStableAlias(), Is.EqualTo(stable.ToString()));
+                Assert.That(File.GetLastWriteTimeUtc(AliasPath), Is.EqualTo(stamp));
+            }
+        );
     }
 
     [Test]

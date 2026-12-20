@@ -9,6 +9,7 @@
             <_PackageOutput>src/Tomat.Terraria.ModLoader.Sdk/bin/$(Configuration)/</_PackageOutput>
             <_Package>$(_PackageOutput)Tomat.Terraria.ModLoader.Sdk.$(PackageVersion).nupkg</_Package>
             <_PackageTestDir>$(MSBuildProjectDirectory)/obj/package-test/$([System.Guid]::NewGuid().ToString('N'))/</_PackageTestDir>
+            <_PackageTestDir Condition="'$(TestPackage)' == 'Cold'">$([System.IO.Path]::GetTempPath())tml-$([System.IO.Path]::GetRandomFileName())/</_PackageTestDir>
         </PropertyGroup>
         <Error Condition="!Exists('$(_Package)')" Text="Missing $(_Package). Run dotnet build -c $(Configuration) -p:TestPackage=true first."/>
 
@@ -23,8 +24,16 @@
         <Copy SourceFiles="@(_ModFile)" DestinationFiles="@(_ModFile->'$(_PackageTestDir)mod/%(RecursiveDir)%(Filename)%(Extension)')"/>
         <WriteLinesToFile File="$(_PackageTestDir)mod/global.json" Lines='{ "msbuild-sdks": { "Tomat.Terraria.ModLoader.Sdk": "$(PackageVersion)" } }' Overwrite="true"/>
 
-        <Exec WorkingDirectory="$(_PackageTestDir)mod" EnvironmentVariables="NUGET_PACKAGES=$(_PackageTestDir)packages"
-              Command="dotnet build TestMod.csproj -c $(Configuration) --disable-build-servers"/>
+        <ItemGroup>
+            <_PackageEnvironment Include="NUGET_PACKAGES=$(_PackageTestDir)packages"/>
+            <_PackageEnvironment Include="TML_BUILD_CACHE_DIRECTORY=$(_PackageTestDir)cache" Condition="'$(TestPackage)' == 'Cold'"/>
+        </ItemGroup>
+        <Exec WorkingDirectory="$(_PackageTestDir)mod" EnvironmentVariables="@(_PackageEnvironment)"
+              Command="dotnet build TestMod.csproj -c $(Configuration) --disable-build-servers -warnaserror:MSB3106"/>
+        <Error Condition="Exists('$(_PackageTestDir)packages/tmodloader') OR Exists('$(_PackageTestDir)cache/feed')"
+               Text="The SDK generated or restored a tModLoader package."/>
+        <Error Condition="'$(TestPackage)' == 'Cold' AND !Exists('$(_PackageTestDir)cache/version-aliases.props')"
+               Text="The cold build did not populate the isolated version cache."/>
         <Error Condition="!Exists('$(_PackageTestDir)mod/bin/TestMod.tmod')" Text="The packaged SDK did not produce TestMod.tmod."/>
 
         <ItemGroup>

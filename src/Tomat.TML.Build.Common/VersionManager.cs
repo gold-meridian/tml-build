@@ -135,48 +135,26 @@ public static class VersionManager
         }
     }
 
-    /// <summary>
-    ///     Resolves a version alias or concrete version string against the
-    ///     cache, ensuring the corresponding nupkg exists in the local feed.
-    ///     <br />
-    ///     Also (re)writes the alias props file so Sdk.props can read it at
-    ///     evaluation time on the next restore/build.
-    /// </summary>
-    /// <param name="cache">The current version cache.</param>
-    /// <param name="versionInput">
-    ///     A version alias ("stable", "preview") or a concrete version string
-    ///     (e.g. "1.4.4.9").  "steam" and "dev" are handled separately and do
-    ///     not go through the NuGet feed.
-    /// </param>
-    /// <returns>
-    ///     The resolved <see cref="ModLoaderVersion"/>, or
-    ///     <see cref="ModLoaderVersion.Unknown"/> for local versions.
-    /// </returns>
     public static async Task<ModLoaderVersion> EnsureVersionReadyAsync(
         ILogWrapper log,
         VersionCache cache,
-        string versionInput
+        string versionInput,
+        string? aliasPropsFile = null
     )
     {
-        // Always (re)write alias props so Sdk.props has fresh data.
-        WriteAliasProps(log, cache);
-
-        // Local versions are resolved via direct Import, not the NuGet feed.
-        if (versionInput is "steam" or "dev")
+        var version = ModLoaderVersion.Unknown;
+        if (versionInput is not ("steam" or "dev"))
         {
-            return ModLoaderVersion.Unknown;
+            version = ResolveAlias(cache, versionInput);
+            if (version == ModLoaderVersion.Unknown || version.Build < 0)
+            {
+                throw new ArgumentException($"Could not resolve tML version '{versionInput}'.  Use a four-part release version, stable, preview, steam or dev.");
+            }
+
+            await cache.EnsureVersionExtractedAsync(version).ConfigureAwait(false);
         }
 
-        var version = ResolveAlias(cache, versionInput);
-        if (version == ModLoaderVersion.Unknown)
-        {
-            throw new ArgumentException(
-                $"Could not resolve tML version '{versionInput}'. " +
-                "Check that the version exists on GitHub or use 'stable'/'preview'."
-            );
-        }
-
-        await cache.EnsureVersionPackagedAsync(version);
+        WriteAliasProps(log, cache, aliasPropsFile);
         return version;
     }
 

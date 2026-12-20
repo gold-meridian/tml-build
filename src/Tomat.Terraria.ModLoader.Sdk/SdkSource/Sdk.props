@@ -23,9 +23,6 @@
         <_TmlBuildDataHome Condition="'$(_TmlBuildDataHome)' == ''">$(HOME)/.local/share</_TmlBuildDataHome>
         <TmlBuildCacheDir Condition="'$(TmlBuildCacheDir)' == '' AND '$(OS)' != 'Windows_NT'">$(_TmlBuildDataHome)/tml-build/</TmlBuildCacheDir>
 
-        <!-- Local NuGet feed for GitHub-sourced tML nupkgs. -->
-        <TmlBuildFeedDir>$(TmlBuildCacheDir)feed\</TmlBuildFeedDir>
-
         <!-- Alias resolution props written by TmlRestoreTask at restore time.-->
         <TmlBuildAliasPropsFile>$(TmlBuildCacheDir)version-aliases.props</TmlBuildAliasPropsFile>
     </PropertyGroup>
@@ -36,7 +33,7 @@
     </ItemGroup>
 
     <!-- Import alias props if they exist from a prior restore.  Absent on very
-         first run; the restore task will write it and NuGet will re-evaluate. -->
+         first run; restore writes it for the next build. -->
     <Import Project="$(TmlBuildAliasPropsFile)" Condition="Exists('$(TmlBuildAliasPropsFile)')"/>
 
 </Project>

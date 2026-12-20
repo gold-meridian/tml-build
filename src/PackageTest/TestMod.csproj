@@ -6,4 +6,14 @@
         <TmodOutputPath>$(MSBuildProjectDirectory)/bin/TestMod.tmod</TmodOutputPath>
     </PropertyGroup>
 
+    <Target Name="CheckDirectTmlReference" AfterTargets="ResolveAssemblyReferences">
+        <ItemGroup>
+            <_TmlReference Include="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'tModLoader'"/>
+        </ItemGroup>
+        <Error Condition="'@(_TmlReference->Count())' != '1' OR '@(_TmlReference->'%(NuGetPackageId)')' != ''"
+               Text="Expected one direct tModLoader reference, got @(_TmlReference)."/>
+        <Error Condition="'$(TmlVersionResolved)' == '' OR !Exists('$(tMLSteamPath)$(tMLPath)')"
+               Text="The restored tMLMod.targets did not resolve the launch path."/>
+    </Target>
+
 </Project>
