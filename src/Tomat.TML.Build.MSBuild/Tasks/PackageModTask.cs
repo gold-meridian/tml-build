@@ -122,9 +122,7 @@ public sealed class PackageModTask : BaseTask
         tmodFile.AddFile("Info", properties.ToBytes(tmlVersion.ToString()));
 
         Log.LogMessage("Adding resources to .tmod...");
-        var resources = Directory.GetFiles(ProjectDirectory, "*", SearchOption.AllDirectories)
-                                 .Where(x => !IgnoreResource(properties, x))
-                                 .ToList();
+        var resources = CollectResources(properties);
 
         Parallel.ForEach(resources, x => AddResource(tmodFile, x));
 
@@ -169,23 +167,50 @@ public sealed class PackageModTask : BaseTask
         tmodFile.AddFile(relPath, ms.ToArray());
     }
 
-    private bool IgnoreResource(BuildProperties properties, string resourcePath)
+    private string[] CollectResources(BuildProperties properties)
     {
-        // TODO: Naive
-        var relPath = resourcePath[(ProjectDirectory.Length + 1)..];
-
-        // Make sure we don't package the archive inside itself from old builds
-        // if it's set to output to a visible directory.
         var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return string.Equals(resourcePath, TmodOutputPath, comparison)
-            || properties.IgnoreFile(relPath)
-            || relPath[0] == '.'
-            || relPath.StartsWith("bin" + Path.DirectorySeparatorChar)
-            || relPath.StartsWith("obj" + Path.DirectorySeparatorChar)
-            || relPath == "build.txt"
-            || relPath == "TML.Mod.toml"
-            || (!properties.IncludeSource && source_extensions.Contains(Path.GetExtension(resourcePath)))
-            || Path.GetFileName(resourcePath) == "Thumbs.db";
+        var ignore = properties.CreateIgnoreFilter();
+
+        var paths = new List<string>();
+        foreach (var path in Directory.EnumerateFileSystemEntries(ProjectDirectory))
+        {
+            var name = Path.GetFileName(path);
+            if (name[0] == '.' || string.Equals(name, "bin", comparison) || string.Equals(name, "obj", comparison))
+            {
+                continue;
+            }
+
+            if (Directory.Exists(path))
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                {
+                    Add(file);
+                }
+            }
+            else if (name is not ("build.txt" or "TML.Mod.toml"))
+            {
+                Add(path);
+            }
+        }
+
+        paths.Sort(StringComparer.Ordinal);
+        return [.. paths];
+
+        void Add(string path)
+        {
+            // Make sure we don't package the archive inside itself from old
+            // builds if it's set to output to a visible directory.
+            if (string.Equals(path, TmodOutputPath, comparison)
+             || Path.GetFileName(path) == "Thumbs.db"
+             || (!properties.IncludeSource && source_extensions.Contains(Path.GetExtension(path)))
+             || ignore(path[(ProjectDirectory.Length + 1)..]))
+            {
+                return;
+            }
+
+            paths.Add(path);
+        }
     }
 
     private void EnableMod(string modName, string modsDir, string cacheDirectory)

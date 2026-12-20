@@ -77,23 +77,24 @@ public sealed partial class BuildProperties
 
     public bool IgnoreFile(string resource)
     {
-        // TODO: Smarter handling of lib/ filtering.
-        return BuildIgnores.Any(fileMask => FitsMask(resource, fileMask)) || DllReferences.Contains("lib/" + Path.GetFileName(resource));
+        return CreateIgnoreFilter()(resource);
+    }
 
-        static bool FitsMask(string fileName, string fileMask)
+    public Func<string, bool> CreateIgnoreFilter()
+    {
+        var masks = BuildIgnores.Select(mask => new Regex("^" + Regex.Escape(mask).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", RegexOptions.IgnoreCase)).ToArray();
+
+        return path =>
         {
-            var pattern =
-                '^' +
-                Regex.Escape(
-                          fileMask.Replace(".", "__DOT__")
-                                  .Replace("*", "__STAR__")
-                                  .Replace("?", "__QM__")
-                      )
-                     .Replace("__DOT__", "[.]")
-                     .Replace("__STAR__", ".*")
-                     .Replace("__QM__", ".")
-              + '$';
-            return new Regex(pattern, RegexOptions.IgnoreCase).IsMatch(fileName);
-        }
+            foreach (var mask in masks)
+            {
+                if (mask.IsMatch(path))
+                {
+                    return true;
+                }
+            }
+
+            return DllReferences.Count != 0 && DllReferences.Contains("lib/" + Path.GetFileName(path));
+        };
     }
 }
