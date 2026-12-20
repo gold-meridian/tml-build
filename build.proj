@@ -1,6 +1,5 @@
 <Project DefaultTargets="Build">
 
-    <Import Project="src/PackageTest/PackageTest.targets"/>
     <Import Project="src/Tomat.Terraria.ModLoader.Sdk/SdkSource/Sdk.props"/>
 
     <PropertyGroup>
@@ -16,7 +15,6 @@
         <Exec Command="dotnet build src/Tomat.TML.Build.slnx -c $(Configuration) --disable-build-servers"/>
         <Exec Command="dotnet test src/Tomat.TML.Build.Tests -c $(Configuration) --no-build"/>
         <Exec Command="dotnet build src/Tomat.TML.TestMod -c $(Configuration) --disable-build-servers -p:TmodOutputPath=&quot;$(_TestModOutput)&quot;"/>
-        <CallTarget Targets="TestPackage" Condition="'$(TestPackage)' == 'true' OR '$(TestPackage)' == 'Cold'"/>
     </Target>
 
     <!-- Empty VSTest target lets `dotnet test` run. -->
