@@ -135,7 +135,7 @@ public sealed class PackageModTask : BaseTask
         }
         catch (Exception e)
         {
-            Log.LogError($"Failed to write .tmod file, check that the mod isn't loaded if tmodLoader is open:\n{e}");
+            Log.LogError($"Failed to write '{TmodOutputPath}', check that the mod isn't loaded if tModLoader is open: {e.Message}");
             return false;
         }
 
