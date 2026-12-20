@@ -42,14 +42,17 @@ public sealed class RunCommand : ICommand
     public required string TmlVersionResolved { get; init; }
 
     [CommandOption("features", Description = "Semicolon-delimited list of feature patches")]
-    public required string Features { get; init; }
+    public string Features { get; init; } = string.Empty;
+
+    [CommandOption("plugin-ids-file", Description = "Path to the SDK-generated list of enabled bootstrap plugin IDs")]
+    public string? PluginIdsFile { get; init; }
 
     [CommandOption("plugin-manifest", Description = "Path to the SDK-generated list of bootstrap plugin assemblies")]
     public string? PluginManifest { get; init; }
 
     async ValueTask ICommand.ExecuteAsync(IConsole console)
     {
-        var enabledFeatures = Features.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var enabledFeatures = GetEnabledPlugins();
         var manifest = PluginManifest is null ? null : Path.GetFullPath(PluginManifest);
 
         // Remove the sentinel '.' used to avoid issues with trailing
@@ -112,6 +115,24 @@ public sealed class RunCommand : ICommand
         };
 
         LaunchWrapper.PatchAndRun(ctx);
+    }
+
+    private string[] GetEnabledPlugins()
+    {
+        if (PluginIdsFile is null)
+        {
+            return Features.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        try
+        {
+            return File.ReadAllLines(PluginIdsFile);
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"Cannot read bootstrap plugin IDs from '{PluginIdsFile}', try rebuilding the mod: {e.Message}");
+            return [];
+        }
     }
 
     private static LaunchMode GetMode(string modeValue)

@@ -89,6 +89,10 @@ Create a class library named `LaunchTools` and set `TmlVersion` to the same vers
         <TmlBuildBootstrapPlugin>true</TmlBuildBootstrapPlugin>
     </PropertyGroup>
 
+    <ItemGroup>
+        <TmlBuildBootstrapPlugins Include="demo.info"/>
+    </ItemGroup>
+
 </Project>
 ```
 
@@ -114,17 +118,17 @@ public sealed class LaunchInfo : LaunchPlugin
 }
 ```
 
-In the mod project, register the plugin and request its feature by ID. Append to `$(TmlBuildBootstrapFeatures)` to keep the [default features](FEATURES.md#launch-profiles). To replace the defaults, set `TmlBuildBootstrapFeatures` to a semicolon-separated list of IDs.
+In the plugin project, define enabled-by-default IDs. Each `TmlBuildBootstrapPlugins` entry must match a plugin's ID.
+
+In the mod project, the following reference enables `demo.info` automatically.
 
 ```xml
-<PropertyGroup>
-    <TmlBuildBootstrapFeatures>$(TmlBuildBootstrapFeatures);demo.info</TmlBuildBootstrapFeatures>
-</PropertyGroup>
-
 <ItemGroup>
     <TmlBootstrapPluginProject Include="../LaunchTools/LaunchTools.csproj"/>
 </ItemGroup>
 ```
+
+To disable the ID while keeping the reference, use `<TmlBuildBootstrapPlugins Remove="demo.info"/>`. Use `Include=""` to enable an opt-in plugin.
 
 Build the mod before launching the generated Terraria Client or Terraria Server profile.
 
@@ -166,5 +170,5 @@ If you wish to include an existing DLL rather than a NuGet package or project, y
 - `<TmlAssetGenerator Include="../tools/ModelAssets.dll"/>`
 - `<TmlBootstrapPlugin Include="../tools/LaunchTools.dll"/>`
 
-Doing so requires you to keep their respective managed dependencies beside the DLLs.
+Keep managed dependencies beside the DLLs. If a bootstrap plugin declares default IDs, copy the generated `LaunchTools.tmlpluginids` file alongside `LaunchTools.dll` to preserve them. Project references and NuGet packages handle this automatically.
 

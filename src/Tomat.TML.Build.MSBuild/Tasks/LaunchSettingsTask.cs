@@ -13,8 +13,6 @@ public sealed class LaunchSettingsTask : BaseTask
     [Required]
     public string ProjectDirectory { get; set; } = string.Empty;
 
-    public ITaskItem[] BootstrapPlugins { get; set; } = [];
-
     protected override bool Run()
     {
         var propertiesDir = Path.Combine(ProjectDirectory, "Properties");
@@ -94,16 +92,9 @@ public sealed class LaunchSettingsTask : BaseTask
                 "--tml-version", "$(TmlVersion)",
                 "--tml-version-resolved", "$(TmlVersionResolved)",
 
-                // Any additional features/plugins for the bootstrapper to
-                // enable.
-                "--features", "\"$(TmlBuildBootstrapFeatures)\"",
+                "--plugin-manifest", "\"$(TargetDir)$(MSBuildProjectName).tmlplugins\"",
+                "--plugin-ids-file", "\"$(TargetDir)$(MSBuildProjectName).tmlpluginids\"",
             };
-
-            if (BootstrapPlugins.Length > 0)
-            {
-                settings.Add("--plugin-manifest");
-                settings.Add("\"$(TargetDir)$(MSBuildProjectName).tmlplugins\"");
-            }
 
             return new JObject
             {

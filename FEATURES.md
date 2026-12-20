@@ -37,7 +37,16 @@ Like tModLoader, the MSBuild SDK will pack your compiled mod into a `.tmod` arch
 
 The MSBuild SDK will generate two launch profiles (one for the client, one for the server), placed in your local `Properties/launchSettings.json`. These profiles will launch an SDK-provided bootstrapping launch wrapper that will be able to apply additional plugins (configured through your project file) to improve your development workflow.
 
-Set `TmlBuildBootstrapFeatures` to a semicolon-separated list to choose features. To add a feature to the defaults, use `<TmlBuildBootstrapFeatures>$(TmlBuildBootstrapFeatures);example.plugin</TmlBuildBootstrapFeatures>`. The [extension guide](EXTENSIONS.md) covers project references and NuGet packages.
+Use `TmlBuildBootstrapPlugins` items in the mod project to select plugins by ID. All bundled plugins in the table below are enabled by default except `ppeb.netcoredbg`.
+
+```xml
+<ItemGroup>
+    <TmlBuildBootstrapPlugins Include="ppeb.netcoredbg"/>
+    <TmlBuildBootstrapPlugins Remove="lolxd87.splashskip"/>
+</ItemGroup>
+```
+
+[Referenced plugins](EXTENSIONS.md#bootstrap-plugins) can also supply default IDs. Use `Remove` to disable any manually.
 
 | plugin id            | arguments                    | description                                                                                                                                                                                                                                                                                                                                                                                   |
 |----------------------|------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

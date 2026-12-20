@@ -10,7 +10,8 @@
 
         <TmlBuildSdkVersion>{{ TmlBuildSdkVersion }}</TmlBuildSdkVersion>
 
-        <TmlBuildBootstrapFeatures Condition="'$(TmlBuildBootstrapFeatures)' == ''">tomat.environmentmodlist;tomat.enablemod;lolxd87.splashskip;tomat.assethotreloading</TmlBuildBootstrapFeatures>
+        <_TmlDefaultBootstrapFeatures>tomat.environmentmodlist;tomat.enablemod;lolxd87.splashskip;tomat.assethotreloading</_TmlDefaultBootstrapFeatures>
+        <TmlBuildBootstrapFeatures Condition="'$(TmlBuildBootstrapFeatures)' == ''">$(_TmlDefaultBootstrapFeatures)</TmlBuildBootstrapFeatures>
 
         <!-- Cache root: matches Platform.GetAppDir() logic in C#. -->
 
@@ -28,6 +29,11 @@
         <!-- Alias resolution props written by TmlRestoreTask at restore time.-->
         <TmlBuildAliasPropsFile>$(TmlBuildCacheDir)version-aliases.props</TmlBuildAliasPropsFile>
     </PropertyGroup>
+
+    <ItemGroup Condition="'$(TmlBuildBootstrapPlugin)' != 'true'">
+        <TmlBuildBootstrapPlugins Include="$(TmlBuildBootstrapFeatures)"/>
+        <TmlBuildBootstrapPlugins Include="$([MSBuild]::Unescape('$(_TmlReferencedPluginIds)'))" Condition="'$(_TmlReferencedPluginIds)' != ''"/>
+    </ItemGroup>
 
     <ItemGroup>
         <!-- Properties that our source generators need to see. -->

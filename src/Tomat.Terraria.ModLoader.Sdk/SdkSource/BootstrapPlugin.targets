@@ -15,8 +15,19 @@
         <None Include="$(MSBuildThisFileDirectory)BootstrapPlugin.Package.targets" Pack="true" PackagePath="build/$(PackageId).targets"/>
     </ItemGroup>
 
+    <Target Name="_WriteTmlBootstrapPluginIds" AfterTargets="CopyFilesToOutputDirectory"
+            Condition="'@(TmlBuildBootstrapPlugins)' != '' AND '$(DesignTimeBuild)' != 'true'">
+        <WriteLinesToFile File="$(TargetDir)$(TargetName).tmlpluginids" Lines="@(TmlBuildBootstrapPlugins->Distinct())"
+                          Overwrite="true" WriteOnlyWhenDifferent="true"/>
+        <ItemGroup>
+            <FileWrites Include="$(TargetDir)$(TargetName).tmlpluginids"/>
+        </ItemGroup>
+    </Target>
+
     <Target Name="_PackTmlBootstrapPlugin" DependsOnTargets="ResolveReferences">
         <ItemGroup>
+            <TfmSpecificPackageFile Include="$(TargetDir)$(TargetName).tmlpluginids" Condition="'@(TmlBuildBootstrapPlugins)' != ''"
+                                    PackagePath="tools/tml-build/$(TargetFramework)/$(PackageId).tmlpluginids"/>
             <TfmSpecificPackageFile Include="$(TargetPath)" PackagePath="tools/tml-build/$(TargetFramework)/$(PackageId).dll"/>
             <TfmSpecificPackageFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'" PackagePath="tools/tml-build/$(TargetFramework)/"/>
         </ItemGroup>

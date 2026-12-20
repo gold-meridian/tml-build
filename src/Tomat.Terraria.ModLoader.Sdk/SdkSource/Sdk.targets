@@ -261,25 +261,54 @@
         </ItemGroup>
     </Target>
 
+    <Target Name="_GetTmlBootstrapPlugins" Returns="@(TmlBuildBootstrapPlugins)"/>
+
     <Target Name="PrepareTmlBootstrapPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences"
-            Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
+            Condition="('$(TmlBuildMod)' == 'true' OR '$(TmlBuildGenerateLaunchSettings)' == 'true') AND '$(DesignTimeBuild)' != 'true'">
+        <Warning Condition="'$(TmlBuildBootstrapFeatures)' != '$(_TmlDefaultBootstrapFeatures)'"
+                 Text="TmlBuildBootstrapFeatures is deprecated, use TmlBuildBootstrapPlugins items with Include or Remove instead."/>
+
+        <!-- Read plugin IDs. -->
+        <ItemGroup Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true'">
+            <_TmlLaunchPlugins Include="@(TmlBootstrapPlugin)"/>
+            <_TmlPluginIdFiles Include="@(TmlBootstrapPlugin->'%(RootDir)%(Directory)%(Filename).tmlpluginids')"
+                               Condition="'$(TmlBuildBootstrapFeatures)' == '$(_TmlDefaultBootstrapFeatures)'"/>
+        </ItemGroup>
+        <ReadLinesFromFile File="%(_TmlPluginIdFiles.Identity)" Condition="Exists('%(_TmlPluginIdFiles.Identity)')">
+            <Output TaskParameter="Lines" ItemName="_TmlPluginIds"/>
+        </ReadLinesFromFile>
+
+        <!-- Validate inputs. -->
+        <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_TmlPluginIds.Identity)', '[^\p{L}\p{Nd}_.-]'))"
+               Text="Invalid bootstrap plugin ID '%(_TmlPluginIds.Identity)' in a .tmlpluginids file"/>
+        <PropertyGroup>
+            <_TmlDefaultPluginIds>@(_TmlPluginIds->Distinct(), '%3B')</_TmlDefaultPluginIds>
+        </PropertyGroup>
+
+        <!-- Collect enabled plugins. -->
+        <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_GetTmlBootstrapPlugins"
+                 Properties="_TmlReferencedPluginIds=$(_TmlDefaultPluginIds)" Condition="'$(_TmlDefaultPluginIds)' != ''">
+            <Output TaskParameter="TargetOutputs" ItemName="_TmlEnabledPlugins"/>
+        </MSBuild>
+        <ItemGroup Condition="'$(_TmlDefaultPluginIds)' == ''">
+            <_TmlEnabledPlugins Include="@(TmlBuildBootstrapPlugins)"/>
+        </ItemGroup>
+
+        <!-- Always write files even if empty to keep launchSettings stable. -->
         <PropertyGroup>
             <_TmlPluginManifest>$(TargetDir)$(MSBuildProjectName).tmlplugins</_TmlPluginManifest>
+            <_TmlPluginIdsFile>$(TargetDir)$(MSBuildProjectName).tmlpluginids</_TmlPluginIdsFile>
         </PropertyGroup>
-        <WriteLinesToFile File="$(_TmlPluginManifest)" Lines="@(TmlBootstrapPlugin->'%(FullPath)')"
-                          Condition="'@(TmlBootstrapPlugin)' != ''" Overwrite="true" WriteOnlyWhenDifferent="true"/>
-        <ItemGroup Condition="'@(TmlBootstrapPlugin)' != ''">
-            <FileWrites Include="$(_TmlPluginManifest)"/>
+        <WriteLinesToFile File="$(_TmlPluginManifest)" Lines="@(_TmlLaunchPlugins->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true"/>
+        <WriteLinesToFile File="$(_TmlPluginIdsFile)" Lines="@(_TmlEnabledPlugins->Distinct())" Overwrite="true" WriteOnlyWhenDifferent="true"/>
+        <ItemGroup>
+            <FileWrites Include="$(_TmlPluginManifest);$(_TmlPluginIdsFile)"/>
         </ItemGroup>
     </Target>
 
-    <!-- Produce a launchSettings.json file to run the mod. -->
     <UsingTask TaskName="LaunchSettingsTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
     <Target Name="ProduceBootstrappedLaunchSettingsForMod" BeforeTargets="BeforeBuild" Condition="'$(TmlBuildGenerateLaunchSettings)' == 'true'">
-        <ItemGroup Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true'">
-            <_TmlLaunchPlugins Include="@(TmlBootstrapPlugin);@(ProjectReference->WithMetadataValue('OutputItemType', 'TmlBootstrapPlugin'))"/>
-        </ItemGroup>
-        <LaunchSettingsTask ProjectDirectory="$(MSBuildProjectDirectory)" BootstrapPlugins="@(_TmlLaunchPlugins)"/>
+        <LaunchSettingsTask ProjectDirectory="$(MSBuildProjectDirectory)"/>
     </Target>
 
     <!-- Package the most post-build into a .tmod file. -->
