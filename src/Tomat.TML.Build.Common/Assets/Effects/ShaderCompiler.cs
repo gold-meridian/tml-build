@@ -1,4 +1,6 @@
-﻿using System.Diagnostics;
+﻿using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using Tomat.Parsing.Diagnostics;
@@ -7,6 +9,40 @@ namespace Tomat.TML.Build.Common.Assets.Effects;
 
 public static class ShaderCompiler
 {
+    public static void CompileShaders(string? nativesDir, IEnumerable<string> paths, DiagnosticsCollection diagnostics)
+    {
+        var compiler = string.IsNullOrEmpty(nativesDir) ? null : Path.Combine(nativesDir, "fxc.exe");
+        var useWine = !RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+        foreach (var path in paths)
+        {
+            if (compiler is null || !File.Exists(compiler))
+            {
+                diagnostics.AddError(
+                    origin: path,
+                    location: DiagnosticLocation.NO_LOCATION,
+                    code: "SHADERC",
+                    message: compiler is null ? "Natives directory is not set" : $"Could not find fxc.exe: {compiler}"
+                );
+                return;
+            }
+
+            try
+            {
+                CompileShader(useWine ? compiler : "", useWine ? "wine" : compiler, path, diagnostics);
+            }
+            catch (Win32Exception ex)
+            {
+                diagnostics.AddError(
+                    origin: path,
+                    location: DiagnosticLocation.NO_LOCATION,
+                    code: "SHADERC",
+                    message: useWine ? $"Could not launch WINE.  Check that wine and winepath are installed. {ex.Message}" : ex.Message
+                );
+                return;
+            }
+        }
+    }
+
     public static void CompileShader(
         string fxcExePath,
         string fxcExe,
@@ -22,10 +58,18 @@ public static class ShaderCompiler
             return;
         }
 
+        var compiler = string.IsNullOrEmpty(fxcExePath) ? "" : $"\"{fxcExePath}\" ";
+        var source = CheckLinuxPathConversion(filePath, diagnostics);
+        var output = CheckLinuxPathConversion(fxcOutput, diagnostics);
+        if (source is null || output is null)
+        {
+            return;
+        }
+
         var pInfo = new ProcessStartInfo
         {
             FileName = fxcExe,
-            Arguments = $"{fxcExePath} /T fx_2_0 \"{CheckLinuxPathConversion(filePath, diagnostics)}\" /Fo \"{CheckLinuxPathConversion(fxcOutput, diagnostics)}\" /D FX=1 /O3 /Op /nologo",
+            Arguments = $"{compiler}/T fx_2_0 \"{source}\" /Fo \"{output}\" /D FX=1 /O3 /Op /nologo",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -51,16 +95,29 @@ public static class ShaderCompiler
 
         using var process = new Process();
         process.StartInfo = pInfo;
+
+        var errors = new DiagnosticsCollection();
         process.OutputDataReceived += (_, e) => LogMessage(e.Data, filePath, diagnostics);
-        process.ErrorDataReceived += (_, e) => LogErrorOrWarning(e.Data, filePath, diagnostics);
+        process.ErrorDataReceived += (_, e) => LogErrorOrWarning(e.Data, filePath, errors);
 
         process.Start();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         process.WaitForExit();
+        diagnostics.AddRange(errors);
 
         if (process.ExitCode == 0 || (process.ExitCode == -1 && RuntimeInformation.IsOSPlatform(OSPlatform.Linux)))
         {
+            if (!File.Exists(fxcOutput) || new FileInfo(fxcOutput).Length == 0)
+            {
+                diagnostics.AddError(
+                    origin: filePath,
+                    location: DiagnosticLocation.NO_LOCATION,
+                    code: "SHADERC",
+                    message: $"fxc.exe did not produce a compiled shader at '{fxcOutput}'"
+                );
+            }
+
             return;
         }
 
@@ -72,41 +129,41 @@ public static class ShaderCompiler
         );
         return;
 
-        static string CheckLinuxPathConversion(string str, DiagnosticsCollection diagnostics)
+        static string? CheckLinuxPathConversion(string str, DiagnosticsCollection diagnostics)
         {
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
                 return str;
             }
 
-            var process = new Process();
-            var processStartInfo = new ProcessStartInfo
+            using var process = new Process();
+            process.StartInfo = new ProcessStartInfo
             {
-                WindowStyle = ProcessWindowStyle.Hidden,
-                FileName = "/bin/bash",
-                Arguments = $"-c \"winepath --windows '{str}'\"", // user already has confirmed wine on path or through package manager
+                FileName = "winepath",
+                Arguments = $"--windows \"{str.Replace("\"", "\\\"")}\"",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
             };
-            process.StartInfo = processStartInfo;
             process.Start();
 
-            var error = process.StandardError.ReadToEnd();
+            var error = process.StandardError.ReadToEndAsync();
             var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
 
-            if (!string.IsNullOrWhiteSpace(output))
+            var message = error.GetAwaiter().GetResult().Trim();
+            if (process.ExitCode == 0 && !string.IsNullOrWhiteSpace(output))
             {
-                return output.Trim();
+                return output.TrimEnd('\r', '\n');
             }
 
             diagnostics.AddError(
-                origin: "Shader compiler (WINEPATH):",
+                origin: "Shader compiler (WINEPATH)",
                 location: DiagnosticLocation.NO_LOCATION,
                 code: "SHADERC",
-                message: error
+                message: string.IsNullOrEmpty(message) ? $"winepath could not convert '{str}'" : message
             );
-            return str;
+            return null;
         }
     }
 

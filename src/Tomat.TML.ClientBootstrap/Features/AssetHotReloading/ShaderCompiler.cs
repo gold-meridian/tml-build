@@ -1,103 +1,17 @@
-﻿using System.Diagnostics;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
+﻿using System.Text;
 using Tomat.Parsing.Diagnostics;
 using Tomat.TML.Build.Common.Assets.Effects;
 
 namespace Tomat.TML.ClientBootstrap.Features.AssetHotReloading;
-
-// Mostly copied from our existing CompileShadersTask
 
 internal static class Shaderc
 {
     public static bool Compile(in GameLogWrapper log, string? nativesDir, string shaderFile)
     {
         var diagnostics = new DiagnosticsCollection();
-
-        if (nativesDir is null)
         {
-            diagnostics.AddError(
-                origin: "Shader compiler",
-                location: DiagnosticLocation.NO_LOCATION,
-                code: "SHADERC",
-                message: "Natives directory is not set"
-            );
-            return ReportDiagnostics(log, diagnostics);
+            ShaderCompiler.CompileShaders(nativesDir, [shaderFile], diagnostics);
         }
-
-        if (!Directory.Exists(nativesDir))
-        {
-            diagnostics.AddError(
-                origin: "Shader compiler",
-                location: DiagnosticLocation.NO_LOCATION,
-                code: "SHADERC",
-                message: $"Could not find natives directory: {nativesDir}"
-            );
-            return ReportDiagnostics(log, diagnostics);
-        }
-
-        var fxcExe = Path.Combine(nativesDir, "fxc.exe");
-        if (!File.Exists(fxcExe))
-        {
-            diagnostics.AddError(
-                origin: "Shader compiler",
-                location: DiagnosticLocation.NO_LOCATION,
-                code: "SHADERC",
-                message: $"Could not find fxc.exe: {fxcExe}"
-            );
-            return ReportDiagnostics(log, diagnostics);
-        }
-
-        var fxcExePath = "";
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            var processStartInfo = new ProcessStartInfo
-            {
-                WindowStyle = ProcessWindowStyle.Hidden,
-                FileName = "/bin/bash",
-                Arguments = "-c \"command -v wine\"",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-
-            var otherProcess = new Process();
-            otherProcess.StartInfo = processStartInfo;
-            otherProcess.Start();
-
-            var error = otherProcess.StandardError.ReadToEnd();
-            var output = otherProcess.StandardOutput.ReadToEnd();
-
-            if (!string.IsNullOrEmpty(error))
-            {
-                diagnostics.AddError(
-                    origin: "Shader compiler (WINE)",
-                    location: DiagnosticLocation.NO_LOCATION,
-                    code: "SHADERC",
-                    message: error
-                );
-                return ReportDiagnostics(log, diagnostics);
-            }
-
-            if (!string.IsNullOrEmpty(output))
-            {
-                fxcExePath = fxcExe;
-                fxcExe = output.Trim();
-            }
-            else
-            {
-                diagnostics.AddError(
-                    origin: "Shader compiler (WINE)",
-                    location: DiagnosticLocation.NO_LOCATION,
-                    code: "SHADERC",
-                    message: "WINE not found; maybe try installing it from your package manager?"
-                );
-                return ReportDiagnostics(log, diagnostics);
-            }
-        }
-
-        ShaderCompiler.CompileShader(fxcExePath, fxcExe, shaderFile, diagnostics);
         return ReportDiagnostics(in log, diagnostics);
     }
 
