@@ -226,7 +226,7 @@ public sealed class PackageModTask : BaseTask
 
         if (fileName == "TML.Mod.toml")
         {
-            return Toml();
+            throw new NotSupportedException("TML.Mod.toml is not yet supported, please use build.txt");
         }
 
         throw new InvalidOperationException($"Don't know how to parse build file (is it supported?): {filePath}");
@@ -243,14 +243,6 @@ public sealed class PackageModTask : BaseTask
             }
 
             return properties;
-        }
-
-        BuildProperties Toml()
-        {
-            var text = File.ReadAllText(filePath);
-            var toml = Tomlyn.Toml.ToModel(text);
-
-            return null!;
         }
     }
 
