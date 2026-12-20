@@ -4,6 +4,7 @@
     <File Path="BootstrapPlugins/Bootstrap.props" />
     <File Path="BootstrapPlugins/Plugin.props" />
     <File Path="BootstrapPlugins/GameReference.targets" />
+    <Project Path="BootstrapPlugins/GameReference.csproj" />
     <Project Path="BootstrapPlugins/AssetHotReloading/Tomat.TML.Bootstrap.AssetHotReloading.csproj" />
     <Project Path="BootstrapPlugins/EnableMod/Tomat.TML.Bootstrap.EnableMod.csproj" />
     <Project Path="BootstrapPlugins/EnvironmentModList/Tomat.TML.Bootstrap.EnvironmentModList.csproj" />
