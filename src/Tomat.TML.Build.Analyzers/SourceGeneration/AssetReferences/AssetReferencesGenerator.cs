@@ -81,13 +81,23 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
             context.AdditionalTextsProvider.Combine(projectDir)
                    .Select(static (pair, _) => Resolve(pair.Left, pair.Right));
         var projectInfo = assemblyName.Combine(rootNamespace).Combine(projectDir);
-        var assets = assetPaths.Where(static x => x.RelativePath is not null);
+        var manifestPath = context.AnalyzerConfigOptionsProvider.Select(
+            static (config, _) => config.GlobalOptions.TryGetValue("build_property.TmlBuildGeneratorManifest", out var path) ? path : null
+        );
+        var manifests =
+            assetPaths.Where(static file => file.FullPath.EndsWith(".tmlgenerators", StringComparison.OrdinalIgnoreCase))
+                      .Combine(manifestPath)
+                      .Where(static pair => pair.Left.FullPath == pair.Right)
+                      .Select(static (pair, token) => pair.Left.ReadText(token));
+        var assets = assetPaths.Where(
+            static file => file.RelativePath is not null && !file.FullPath.EndsWith(".tmlgenerators", StringComparison.OrdinalIgnoreCase)
+        );
         context.RegisterSourceOutput(
-            assets.Collect().Combine(projectInfo),
+            assets.Collect().Combine(manifests.Collect()).Combine(projectInfo),
             static (ctx, inputs) =>
             {
-                var (assets, ((assemblyName, rootNamespace), directory)) = inputs;
-                Generate(ctx, assets, assemblyName, rootNamespace, directory);
+                var ((assets, manifests), ((assemblyName, rootNamespace), directory)) = inputs;
+                Generate(ctx, assets, manifests, assemblyName, rootNamespace, directory);
             }
         );
     }
@@ -109,14 +119,16 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
     private static void Generate(
         SourceProductionContext output,
         ImmutableArray<AssetPath> files,
+        ImmutableArray<string> manifests,
         string assemblyName,
         string rootNamespace,
         string directory
     )
     {
-        var extensions = new AssetExtensions(output);
+        using var extensions = new AssetExtensions(output);
         var generators = (List<IAssetGenerator>)
         [
+            .. extensions.Load(manifests),
             new TextureGenerator(),
             new SoundGenerator(),
             new EffectGenerator(),

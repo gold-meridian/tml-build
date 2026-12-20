@@ -151,6 +151,25 @@
         <Publicize Include="tModLoader" IncludeCompilerGeneratedMembers="false" IncludeVirtualMembers="false"/>
     </ItemGroup>
 
+    <ItemGroup Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'">
+        <CompilerVisibleProperty Include="TmlBuildGeneratorManifest"/>
+    </ItemGroup>
+    <Target Name="PrepareTmlAssetGenerators" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile"
+            DependsOnTargets="ResolveProjectReferences" Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'">
+        <PropertyGroup Condition="'@(TmlAssetGenerator)' != ''">
+            <TmlBuildGeneratorManifest>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(MSBuildProjectName).tmlgenerators'))</TmlBuildGeneratorManifest>
+        </PropertyGroup>
+        <GetFileHash Files="@(TmlAssetGenerator)" Condition="'@(TmlAssetGenerator)' != ''">
+            <Output TaskParameter="Items" ItemName="_TmlGeneratorFiles"/>
+        </GetFileHash>
+        <WriteLinesToFile File="$(TmlBuildGeneratorManifest)" Lines="@(_TmlGeneratorFiles->'%(FileHash)|%(FullPath)')"
+                          Condition="'@(_TmlGeneratorFiles)' != ''" Overwrite="true" WriteOnlyWhenDifferent="true"/>
+        <ItemGroup Condition="'@(_TmlGeneratorFiles)' != ''">
+            <AdditionalFiles Include="$(TmlBuildGeneratorManifest)"/>
+            <FileWrites Include="$(TmlBuildGeneratorManifest)"/>
+        </ItemGroup>
+    </Target>
+
     <!-- Add analyzers and source generators. -->
     <ItemGroup>
         <Analyzer Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'" Include="$(TmlBuildAnalyzersRoot)*.dll"/>
