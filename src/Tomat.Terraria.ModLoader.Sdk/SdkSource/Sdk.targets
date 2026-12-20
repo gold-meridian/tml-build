@@ -145,7 +145,7 @@
              importing for legacy versions. -->
 
         <!-- Current assembly publicizer of choice. -->
-        <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" ExcludeAssets="runtime"/>
+        <PackageReference Include="Krafs.Publicizer" Version="2.3.2" PrivateAssets="all" ExcludeAssets="runtime"/>
 
         <!-- It's reasonable to publicize tModLoader by default. -->
         <Publicize Include="tModLoader" IncludeCompilerGeneratedMembers="false" IncludeVirtualMembers="false"/>
