@@ -20,10 +20,6 @@ public static class CPreprocessor
         RegexOptions.Compiled
     );
 
-    // Use the earliest possible value to ensure the latest write time is never
-    // overwritten.  This is for ignore or error cases.
-    private static readonly DateTime time_ignore = DateTime.MinValue;
-
     /// <summary>
     ///     Whether a given compilation unit is out-of-date with its compiled
     ///     binary.
@@ -31,7 +27,7 @@ public static class CPreprocessor
     public static bool IsOutOfDate(string compilationUnitPath, string binaryPath)
     {
         // Always out-of-date if there is no compiled object.
-        if (!File.Exists(binaryPath))
+        if (!File.Exists(binaryPath) || new FileInfo(binaryPath).Length == 0)
         {
             return true;
         }
@@ -45,22 +41,23 @@ public static class CPreprocessor
 
     private static DateTime GetLatestWriteTime(string filePath)
     {
-        return GetLatestWriteTimeRecursive(Path.GetFullPath(filePath), []);
+        var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        return GetLatestWriteTimeRecursive(Path.GetFullPath(filePath), new HashSet<string>(comparer));
     }
 
     private static DateTime GetLatestWriteTimeRecursive(string filePath, HashSet<string> visitedFiles)
     {
-        if (visitedFiles.Contains(filePath))
+        if (!visitedFiles.Add(filePath))
         {
-            return time_ignore;
+            return DateTime.MinValue;
         }
 
         if (!File.Exists(filePath))
         {
-            return time_ignore;
+            // Ensure always out-of-date so fxc can complain loudly instead of
+            // using a stale binary.
+            return DateTime.MaxValue;
         }
-
-        visitedFiles.Add(filePath);
 
         var latest = File.GetLastWriteTimeUtc(filePath);
 
@@ -101,8 +98,8 @@ public static class CPreprocessor
                 continue;
             }
 
-            var includePath = match.Groups[1].Value;
-            var fullIncludePath = Path.Combine(baseDir, includePath);
+            var includePath = match.Groups[1].Value.Replace('\\', Path.DirectorySeparatorChar);
+            var fullIncludePath = Path.GetFullPath(Path.Combine(baseDir, includePath));
 
             var includeWriteTime = GetLatestWriteTimeRecursive(fullIncludePath, visitedFiles);
             if (includeWriteTime > latest)
