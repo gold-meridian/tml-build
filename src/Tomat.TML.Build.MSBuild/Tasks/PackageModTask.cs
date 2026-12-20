@@ -124,7 +124,20 @@ public sealed class PackageModTask : BaseTask
         Log.LogMessage("Adding resources to .tmod...");
         var resources = CollectResources(properties);
 
-        Parallel.ForEach(resources, x => AddResource(tmodFile, x));
+        Parallel.For(
+            0,
+            resources.Length,
+            i =>
+            {
+                var path = resources[i];
+                var relative = path[(ProjectDirectory.Length + 1)..];
+                var data = File.ReadAllBytes(path);
+                var converted = ContentConverters.ConvertResource(ref relative, data);
+                {
+                    tmodFile.AddFile(relative, converted);
+                }
+            }
+        );
 
         Log.LogMessage("Writing .tmod file...");
         try
@@ -147,24 +160,6 @@ public sealed class PackageModTask : BaseTask
         EnableMod(AssemblyName, modsDir, cache.RootDirectory);
 
         return true;
-    }
-
-    private void AddResource(TmodFile tmodFile, string resourcePath)
-    {
-        // TODO: Naive
-        var relPath = resourcePath[(ProjectDirectory.Length + 1)..];
-
-        Log.LogMessage($"Adding resource: {relPath}");
-
-        using var fs = File.OpenRead(resourcePath);
-        using var ms = new MemoryStream();
-
-        if (!ContentConverters.Convert(ref relPath, fs, ms))
-        {
-            fs.CopyTo(ms);
-        }
-
-        tmodFile.AddFile(relPath, ms.ToArray());
     }
 
     private string[] CollectResources(BuildProperties properties)

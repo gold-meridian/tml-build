@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -18,7 +20,10 @@ public static class ContentConverters
             case ".png":
                 if (!keep_as_png.Contains(resourceName))
                 {
-                    ToRaw(src, dst);
+                    var raw = ToRaw(src);
+                    {
+                        dst.Write(raw, 0, raw.Length);
+                    }
                     resourceName = Path.ChangeExtension(resourceName, "rawimg");
                     return true;
                 }
@@ -31,31 +36,37 @@ public static class ContentConverters
         }
     }
 
-    private static void ToRaw(Stream src, Stream dst)
+    public static byte[] ConvertResource(ref string resourceName, byte[] data)
+    {
+        if (!resourceName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || keep_as_png.Contains(resourceName))
+        {
+            return data;
+        }
+
+        using var stream = new MemoryStream(data, writable: false);
+        resourceName = Path.ChangeExtension(resourceName, "rawimg");
+        return ToRaw(stream);
+    }
+
+    private static byte[] ToRaw(Stream src)
     {
         using var image = Image.Load<Rgba32>(src);
-
-        using BinaryWriter writer = new(dst);
-        writer.Write(rawimg_version);
-        writer.Write(image.Width);
-        writer.Write(image.Height);
-
-        for (var y = 0; y < image.Height; y++)
+        var raw = new byte[12 + image.Width * image.Height * 4];
         {
-            for (var x = 0; x < image.Width; x++)
+            BinaryPrimitives.WriteInt32LittleEndian(raw, rawimg_version);
+            BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(4), image.Width);
+            BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(8), image.Height);
+            image.CopyPixelDataTo(raw.AsSpan(12));
+        }
+
+        for (var i = 12; i < raw.Length; i += 4)
+        {
+            if (raw[i + 3] == 0)
             {
-                var color = image[x, y];
-
-                if (color.A == 0)
-                {
-                    color = new Rgba32(0, 0, 0, 0);
-                }
-
-                dst.WriteByte(color.R);
-                dst.WriteByte(color.G);
-                dst.WriteByte(color.B);
-                dst.WriteByte(color.A);
+                raw[i] = raw[i + 1] = raw[i + 2] = 0;
             }
         }
+
+        return raw;
     }
 }
