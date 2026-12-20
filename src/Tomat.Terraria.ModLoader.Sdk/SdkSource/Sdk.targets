@@ -152,6 +152,7 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'">
+        <ProjectReference Include="@(TmlAssetGeneratorProject)" ReferenceOutputAssembly="false" OutputItemType="TmlAssetGenerator" PrivateAssets="all"/>
         <CompilerVisibleProperty Include="TmlBuildGeneratorManifest"/>
     </ItemGroup>
     <Target Name="PrepareTmlAssetGenerators" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile"

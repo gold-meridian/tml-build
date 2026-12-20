@@ -1,0 +1,7 @@
+<Project>
+
+    <ItemGroup>
+        <TmlAssetGenerator Include="$(MSBuildThisFileDirectory)../tools/tml-build/$(MSBuildThisFileName).dll"/>
+    </ItemGroup>
+
+</Project>

@@ -1,0 +1,30 @@
+<Project>
+
+    <!-- TODO: Better usage instructions.
+         This should be imported froma regular Microsot.NET.Sdk project (class
+         library, in this case).  This doesn't directly consume tModLoader types
+         so isn't required.
+         -->
+
+    <PropertyGroup>
+        <!-- <LangVersion Condition="'$(LangVersion)' == ''">latest</LangVersion> -->
+        <PackageId Condition="'$(PackageId)' == ''">$(MSBuildProjectName)</PackageId>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_PackTmlAssetGenerator</TargetsForTfmSpecificContentInPackage>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="Tomat.TML.Build.Analyzers" HintPath="$(MSBuildThisFileDirectory)analyzers/Tomat.TML.Build.Analyzers.dll" Private="false"/>
+        <None Include="$(MSBuildThisFileDirectory)AssetGenerator.Package.targets" Pack="true" PackagePath="build/$(PackageId).targets"/>
+    </ItemGroup>
+
+    <Target Name="_PackTmlAssetGenerator" DependsOnTargets="ResolveReferences">
+        <ItemGroup>
+            <TfmSpecificPackageFile Include="$(TargetPath)" PackagePath="tools/tml-build/$(PackageId).dll"/>
+            <TfmSpecificPackageFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'" PackagePath="tools/tml-build/"/>
+        </ItemGroup>
+    </Target>
+
+</Project>
