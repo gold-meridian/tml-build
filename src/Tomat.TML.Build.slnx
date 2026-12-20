@@ -11,7 +11,6 @@
   <Project Path="Tomat.Files/Tomat.Files.csproj" />
   <Project Path="Tomat.Parsing/Tomat.Parsing.csproj" />
   <Project Path="Tomat.Terraria.ModLoader.Sdk/Tomat.Terraria.ModLoader.Sdk.csproj" />
-  <Project Path="Tomat.TML.Build.Analyzers.Abstractions/Tomat.TML.Build.Analyzers.Abstractions.csproj" />
   <Project Path="Tomat.TML.Build.Analyzers/Tomat.TML.Build.Analyzers.csproj" />
   <Project Path="Tomat.TML.Build.Cli/Tomat.TML.Build.Cli.csproj" />
   <Project Path="Tomat.TML.Build.Common/Tomat.TML.Build.Common.csproj" />

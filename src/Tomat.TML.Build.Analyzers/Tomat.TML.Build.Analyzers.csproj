@@ -25,12 +25,11 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\Tomat.TML.Build.Analyzers.Abstractions\Tomat.TML.Build.Analyzers.Abstractions.csproj" />
         <ProjectReference Include="..\paint-label\src\GoldMeridian.PaintLabel\GoldMeridian.PaintLabel.csproj"/>
     </ItemGroup>
 
     <ItemGroup>
-        <Compile Include="$(MSBuildProjectDirectory)..\..\Tomat.TML.Build.Common\Assets\Localization\GameCultureParser.cs"/>
+        <Compile Include="..\Tomat.TML.Build.Common\Assets\Localization\GameCultureParser.cs"/>
     </ItemGroup>
 
 </Project>

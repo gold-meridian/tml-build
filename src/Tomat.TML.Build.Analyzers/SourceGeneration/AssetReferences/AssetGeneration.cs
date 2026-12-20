@@ -70,7 +70,7 @@ public interface IAssetGenerator
     /// <param name="path">The path to the asset.</param>
     /// <returns></returns>
     bool Eligible(AssetPath path);
-    
+
     /// <summary>
     ///     Whether the asset at the given path is valid for containing
     ///     variants.  For example, a texture generator may permit all textures

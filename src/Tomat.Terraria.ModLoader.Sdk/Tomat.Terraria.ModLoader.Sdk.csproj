@@ -66,10 +66,12 @@
         <ItemGroup>
             <_SdkFile Include="SdkSource\**\*" Exclude="SdkSource\Sdk.props"/>
             <_SdkFile Include="..\Tomat.TML.Build.MSBuild\bin\$(Configuration)\$(TargetFramework)\*.dll"/>
-            <_SdkFile Include="..\Tomat.TML.Build.Analyzers\bin\$(Configuration)\*.dll" Destination="analyzers\"/>
+            <_SdkFile Include="..\Tomat.TML.Build.Analyzers\bin\$(Configuration)\*.dll" Exclude="..\Tomat.TML.Build.Analyzers\bin\$(Configuration)\Tomat.TML.Build.Analyzers.Abstractions.dll" Destination="analyzers\"/>
             <_SdkFile Include="$(_BootstrapBin)net8.0\**\*" Destination="bootstrap\"/>
             <_SdkFile Include="$(_BootstrapBin)net10.0\**\*" Destination="bootstrap10\"/>
         </ItemGroup>
+        <!-- TODO: remove later -->
+        <Delete Files="$(_SdkRoot)analyzers\Tomat.TML.Build.Analyzers.Abstractions.dll"/>
         <Copy SourceFiles="@(_SdkFile)" SkipUnchangedFiles="true"
               DestinationFiles="@(_SdkFile->'$(_SdkRoot)%(Destination)%(RecursiveDir)%(Filename)%(Extension)')">
             <Output TaskParameter="CopiedFiles" ItemName="FileWrites"/>
