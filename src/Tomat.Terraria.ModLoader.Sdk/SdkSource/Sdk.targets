@@ -156,6 +156,11 @@
         <Analyzer Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'" Include="$(TmlBuildAnalyzersRoot)*.dll"/>
     </ItemGroup>
 
+    <UsingTask TaskName="RepairPublicizerCacheTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
+    <Target Name="RepairPublicizerCache" BeforeTargets="PublicizeAssemblies">
+        <RepairPublicizerCacheTask CacheDirectory="$(IntermediateOutputPath)PublicizedAssemblies"/>
+    </Target>
+
     <!-- Taken from: <https://github.com/krafs/Publicizer/pull/128>.  This is
      used to fix an annoying warning because the publicizer we're using
      emits a type also included by MonoMod.Utils. -->
