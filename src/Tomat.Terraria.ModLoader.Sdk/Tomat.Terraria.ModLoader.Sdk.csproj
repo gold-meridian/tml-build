@@ -91,6 +91,8 @@
             <_Required Include="Sdk.props;Sdk.targets;Tomat.TML.Build.MSBuild.dll"/>
             <_Required Include="analyzers\Tomat.TML.Build.Analyzers.dll;native\fxc.exe;native\d3dcompiler_47.dll"/>
             <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.dll;bootstrap10\Tomat.TML.ClientBootstrap.dll"/>
+            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.Framework.dll;bootstrap10\Tomat.TML.ClientBootstrap.Framework.dll"/>
+            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.tmlplugins;bootstrap10\Tomat.TML.ClientBootstrap.tmlplugins"/>
             <None Include="$(OutputPath)Sdk\**\*" Pack="true" PackagePath="Sdk"/>
         </ItemGroup>
         <Error Condition="!Exists('$(OutputPath)Sdk\%(_Required.Identity)')" Text="Missing required SDK file: %(_Required.Identity)"/>

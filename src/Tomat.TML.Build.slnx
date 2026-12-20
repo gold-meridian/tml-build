@@ -1,4 +1,15 @@
 <Solution>
+  <Folder Name="/bootstrap/">
+    <Project Path="Tomat.TML.ClientBootstrap.Framework/Tomat.TML.ClientBootstrap.Framework.csproj" />
+    <File Path="BootstrapPlugins/Bootstrap.props" />
+    <File Path="BootstrapPlugins/Plugin.props" />
+    <File Path="BootstrapPlugins/GameReference.targets" />
+    <Project Path="BootstrapPlugins/AssetHotReloading/Tomat.TML.Bootstrap.AssetHotReloading.csproj" />
+    <Project Path="BootstrapPlugins/EnableMod/Tomat.TML.Bootstrap.EnableMod.csproj" />
+    <Project Path="BootstrapPlugins/EnvironmentModList/Tomat.TML.Bootstrap.EnvironmentModList.csproj" />
+    <Project Path="BootstrapPlugins/NetCoreDbg/Tomat.TML.Bootstrap.NetCoreDbg.csproj" />
+    <Project Path="BootstrapPlugins/SplashSkip/Tomat.TML.Bootstrap.SplashSkip.csproj" />
+  </Folder>
   <Folder Name="/extra/">
     <File Path="../build.proj" />
     <File Path="Directory.Build.props" />

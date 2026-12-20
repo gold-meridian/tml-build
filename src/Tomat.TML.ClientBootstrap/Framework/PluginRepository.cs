@@ -124,7 +124,17 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
         AddPluginsFromAssembly(Assembly.GetCallingAssembly());
     }
 
+    public void AddBundledPlugins()
+    {
+        LoadManifest(Path.ChangeExtension(typeof(PluginRepository).Assembly.Location, ".tmlplugins"), bundled: true);
+    }
+
     public void AddPluginsFromManifest(string manifest)
+    {
+        LoadManifest(manifest, bundled: false);
+    }
+
+    private void LoadManifest(string manifest, bool bundled)
     {
         string[] paths;
         try
@@ -141,6 +151,20 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
         {
             try
             {
+                if (bundled)
+                {
+                    if (Path.GetFileName(path) != path || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException($"Expected a bundled plugin filename: {path}");
+                    }
+
+                    var file = Path.Combine(Path.GetDirectoryName(manifest)!, path);
+                    {
+                        AddPluginsFromAssembly(AssemblyLoadContext.Default.LoadFromAssemblyPath(file));
+                    }
+                    continue;
+                }
+
                 if (!Path.IsPathFullyQualified(path) || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException("Expected the absolute path to a plugin DLL");

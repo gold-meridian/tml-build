@@ -1,18 +1,12 @@
 ﻿<Project Sdk="Tomat.Terraria.ModLoader.Sdk/2.1.0">
 
+    <Import Project="../BootstrapPlugins/Bootstrap.props"/>
+    <Import Project="../BootstrapPlugins/GameReference.targets"/>
+
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
-        <LangVersion>latest</LangVersion>
-        <Nullable>enable</Nullable>
-
-        <TmlBuildMod>false</TmlBuildMod>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
-        <TmlVersion>dev</TmlVersion>
-    </PropertyGroup>
-    
     <ItemGroup>
         <PackageReference Include="CliFx" Version="2.3.6"/>
         <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="8.0.2"/>
@@ -20,7 +14,17 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\Tomat.TML.Build.Common\Tomat.TML.Build.Common.csproj"/>
+        <ProjectReference Include="$(TmlBuildBootstrapProject)"/>
+        <ProjectReference Include="../BootstrapPlugins/*/*.csproj" OutputItemType="TmlBootstrapPlugin"/>
     </ItemGroup>
+
+    <Target Name="WriteBundledPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences" Condition="'$(DesignTimeBuild)' != 'true'">
+        <WriteLinesToFile File="$(TargetDir)$(AssemblyName).tmlplugins"
+                          Lines="@(TmlBootstrapPlugin->'%(Filename)%(Extension)')"
+                          Overwrite="true" WriteOnlyWhenDifferent="true"/>
+        <ItemGroup>
+            <FileWrites Include="$(TargetDir)$(AssemblyName).tmlplugins"/>
+        </ItemGroup>
+    </Target>
 
 </Project>

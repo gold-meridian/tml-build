@@ -1,0 +1,12 @@
+<Project>
+
+    <Import Project="Bootstrap.props"/>
+
+    <PropertyGroup>
+        <TmlBuildBootstrapPlugin>true</TmlBuildBootstrapPlugin>
+    </PropertyGroup>
+
+    <Import Project="GameReference.targets"/>
+    <Import Project="../Tomat.Terraria.ModLoader.Sdk/SdkSource/BootstrapPlugin.targets"/>
+
+</Project>

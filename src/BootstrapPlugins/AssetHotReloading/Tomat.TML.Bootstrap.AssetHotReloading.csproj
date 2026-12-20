@@ -1,0 +1,9 @@
+<Project Sdk="Tomat.Terraria.ModLoader.Sdk/2.1.0">
+
+    <Import Project="../Plugin.props"/>
+
+    <ItemGroup>
+        <ProjectReference Include="../../Tomat.TML.Build.Common/Tomat.TML.Build.Common.csproj"/>
+    </ItemGroup>
+
+</Project>

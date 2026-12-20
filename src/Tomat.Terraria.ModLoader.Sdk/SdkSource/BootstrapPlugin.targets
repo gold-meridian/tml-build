@@ -9,7 +9,9 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <Reference Include="Tomat.TML.ClientBootstrap" HintPath="$(TmlBuildBootstrapRoot)Tomat.TML.ClientBootstrap.dll" Private="false" ExternallyResolved="true"/>
+        <ProjectReference Condition="'$(TmlBuildBootstrapProject)' != ''" Include="$(TmlBuildBootstrapProject)" Private="false" PrivateAssets="all"/>
+        <Reference Condition="'$(TmlBuildBootstrapProject)' == ''" Include="Tomat.TML.ClientBootstrap.Framework"
+                   HintPath="$(TmlBuildBootstrapRoot)Tomat.TML.ClientBootstrap.Framework.dll" Private="false" ExternallyResolved="true"/>
         <None Include="$(MSBuildThisFileDirectory)BootstrapPlugin.Package.targets" Pack="true" PackagePath="build/$(PackageId).targets"/>
     </ItemGroup>
 

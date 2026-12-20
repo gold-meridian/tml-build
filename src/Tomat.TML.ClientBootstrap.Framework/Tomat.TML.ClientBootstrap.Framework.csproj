@@ -1,0 +1,8 @@
+<Project Sdk="Tomat.Terraria.ModLoader.Sdk/2.1.0">
+    
+    <Import Project="../BootstrapPlugins/Bootstrap.props"/>
+
+    <Target Name="GetBootstrapGameReference" DependsOnTargets="PublicizeAssemblies"
+            Returns="@(ReferencePath->WithMetadataValue('Filename', 'tModLoader')->'%(FullPath)')"/>
+
+</Project>

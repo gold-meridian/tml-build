@@ -1,0 +1,20 @@
+<Project>
+
+    <PropertyGroup>
+        <TmlBuildBootstrapProject>$(MSBuildThisFileDirectory)../Tomat.TML.ClientBootstrap.Framework/Tomat.TML.ClientBootstrap.Framework.csproj</TmlBuildBootstrapProject>
+    </PropertyGroup>
+
+    <Target Name="ReuseBootstrapGameReference" BeforeTargets="PublicizeAssemblies" DependsOnTargets="ResolveAssemblyReferences">
+        <MSBuild Projects="$(TmlBuildBootstrapProject)" Targets="GetBootstrapGameReference"
+                 Properties="TargetFramework=$(TargetFramework);Configuration=$(Configuration)">
+            <Output TaskParameter="TargetOutputs" ItemName="_BootstrapGame"/>
+        </MSBuild>
+        <ItemGroup Condition="'@(_BootstrapGame)' != ''">
+            <Publicize Remove="tModLoader"/>
+
+            <_ReferencePathsToDelete Include="@(ReferencePath->WithMetadataValue('Filename', 'tModLoader'))"/>
+            <_ReferencePathsToAdd Include="@(_BootstrapGame)"/>
+        </ItemGroup>
+    </Target>
+
+</Project>

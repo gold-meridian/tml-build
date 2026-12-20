@@ -1,0 +1,11 @@
+<Project>
+
+    <PropertyGroup>
+        <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+        <TmlVersion Condition="'$(TargetFramework)' == 'net10.0'">dev</TmlVersion>
+        <TmlBuildMod>false</TmlBuildMod>
+        <LangVersion>latest</LangVersion>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+</Project>

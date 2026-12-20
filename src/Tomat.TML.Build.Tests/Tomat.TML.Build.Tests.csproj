@@ -18,7 +18,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Compile Include="..\Tomat.TML.ClientBootstrap\Features\AssetHotReloading\HotAssetChange.cs" Link="HotAssetChange.cs"/>
+        <Compile Include="..\BootstrapPlugins\AssetHotReloading\HotAssetChange.cs" Link="HotAssetChange.cs"/>
         <ProjectReference Include="..\Tomat.TML.Build.Common\Tomat.TML.Build.Common.csproj"/>
     </ItemGroup>
 

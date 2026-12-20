@@ -10,8 +10,6 @@ using log4net;
 using MonoMod.Cil;
 using Terraria;
 using Terraria.ModLoader;
-using Tomat.TML.ClientBootstrap.Features;
-using Tomat.TML.ClientBootstrap.Features.AssetHotReloading;
 using Tomat.TML.ClientBootstrap.Framework;
 
 namespace Tomat.TML.ClientBootstrap;
@@ -56,11 +54,7 @@ internal static class LaunchWrapper
             }
         );
 
-        plugins.AddPlugin(new Lolxd87SplashSkipPlugin());
-        plugins.AddPlugin(new PpebNetCoreDbgPlugin());
-        plugins.AddPlugin(new TomatAssetHotReloadingPlugin());
-        plugins.AddPlugin(new TomatEnableModPlugin());
-        plugins.AddPlugin(new TomatEnvironmentModListPlugin());
+        plugins.AddBundledPlugins();
 
         if (ctx.PluginManifest is not null)
         {

@@ -290,7 +290,7 @@ public sealed class TomatEnvironmentModListPlugin : LaunchPlugin
         }
         catch (Exception e)
         {
-            LaunchWrapper.Logger.Warn($"Bootstrap plugin '{meta.UniqueId}' failed to provide its icon", e);
+            log4net.LogManager.GetLogger("tomat.environmentmodlist").Warn($"Bootstrap plugin '{meta.UniqueId}' failed to provide its icon", e);
         }
 
         AddCachedFile(file, "Info", properties.ToBytes());
