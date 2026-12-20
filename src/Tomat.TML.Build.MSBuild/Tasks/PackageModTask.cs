@@ -57,6 +57,7 @@ public sealed class PackageModTask : BaseTask
             TmodOutputPath = SavePathLocator.FindSavePath(cache, TmlVersion, AssemblyName, Log);
         }
 
+        TmodOutputPath = Path.GetFullPath(Path.Combine(ProjectDirectory, TmodOutputPath));
         Log.LogMessage($"Using path for .tmod file: {TmodOutputPath}");
 
         var modDllName = AssemblyName + ".dll";
@@ -167,7 +168,11 @@ public sealed class PackageModTask : BaseTask
         // TODO: Naive
         var relPath = resourcePath[(ProjectDirectory.Length + 1)..];
 
-        return properties.IgnoreFile(relPath)
+        // Make sure we don't package the archive inside itself from old builds
+        // if it's set to output to a visible directory.
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(resourcePath, TmodOutputPath, comparison)
+            || properties.IgnoreFile(relPath)
             || relPath[0] == '.'
             || relPath.StartsWith("bin" + Path.DirectorySeparatorChar)
             || relPath.StartsWith("obj" + Path.DirectorySeparatorChar)
