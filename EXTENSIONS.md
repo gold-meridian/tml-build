@@ -79,15 +79,12 @@ After referencing the generator in your mod and building it, you should have acc
 
 ## Bootstrap plugins
 
-First, create a class library named `LaunchTools`, then configure it to reference the SDK:
-
-Create `LaunchTools/LaunchTools.csproj` with the same target framework and tModLoader version as the mod.
+Create a class library named `LaunchTools` and set `TmlVersion` to the same version as your mod. The SDK infers the target framework from tModLoader.
 
 ```xml
 <Project Sdk="Tomat.Terraria.ModLoader.Sdk">
     
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
         <TmlVersion>stable</TmlVersion>
         <TmlBuildBootstrapPlugin>true</TmlBuildBootstrapPlugin>
     </PropertyGroup>
@@ -117,11 +114,11 @@ public sealed class LaunchInfo : LaunchPlugin
 }
 ```
 
-In the plugin, register the assembly and request the feature by ID. `TmlBuildAdditionalBootstrapFeatures` appends to the [built-in features](FEATURES.md#launch-profiles). To replace the default list, set `TmlBuildBootstrapFeatures`.
+In the mod project, register the plugin and request its feature by ID. Append to `$(TmlBuildBootstrapFeatures)` to keep the [default features](FEATURES.md#launch-profiles). To replace the defaults, set `TmlBuildBootstrapFeatures` to a semicolon-separated list of IDs.
 
 ```xml
 <PropertyGroup>
-    <TmlBuildAdditionalBootstrapFeatures>demo.info</TmlBuildAdditionalBootstrapFeatures>
+    <TmlBuildBootstrapFeatures>$(TmlBuildBootstrapFeatures);demo.info</TmlBuildBootstrapFeatures>
 </PropertyGroup>
 
 <ItemGroup>
@@ -129,7 +126,23 @@ In the plugin, register the assembly and request the feature by ID. `TmlBuildAdd
 </ItemGroup>
 ```
 
-Build the plugin before launching the generated, bootstrap-enabled launch profiles.
+Build the mod before launching the generated Terraria Client or Terraria Server profile.
+
+## Referencing projects locally
+
+`TmlAssetGeneratorProject` and `TmlBootstrapPluginProject` are shortcuts for project references. You can also use `ProjectReference` directly and set `OutputItemType` to tell the SDK which host should load the extension.
+
+```xml
+<ItemGroup>
+    <ProjectReference Include="../ModelAssets/ModelAssets.csproj" OutputItemType="TmlAssetGenerator"/>
+    <ProjectReference Include="../LaunchTools/LaunchTools.csproj" OutputItemType="TmlBootstrapPlugin"/>
+
+    <!-- or -->
+
+    <TmlAssetGeneratorProject Include="../ModelAssets/ModelAssets.csproj"/>
+    <TmlBootstrapPluginProject Include="../LaunchTools/LaunchTools.csproj"/>
+</ItemGroup>
+```
 
 ## Distribution
 
@@ -141,6 +154,7 @@ After packaging and uploading to a NuGet source, you can reference it through a 
 
 ```xml
 <ItemGroup>
+    <PackageReference Include="ModelAssets" Version="1.0.0" PrivateAssets="all"/>
     <PackageReference Include="LaunchTools" Version="1.0.0" PrivateAssets="all"/>
 </ItemGroup>
 ```

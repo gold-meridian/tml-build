@@ -10,6 +10,8 @@
 
         <TmlBuildSdkVersion>{{ TmlBuildSdkVersion }}</TmlBuildSdkVersion>
 
+        <TmlBuildBootstrapFeatures Condition="'$(TmlBuildBootstrapFeatures)' == ''">tomat.environmentmodlist;tomat.enablemod;lolxd87.splashskip;tomat.assethotreloading</TmlBuildBootstrapFeatures>
+
         <!-- Cache root: matches Platform.GetAppDir() logic in C#. -->
 
         <!-- Allow explicitly setting with an environment variable -->

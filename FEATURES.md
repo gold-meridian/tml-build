@@ -37,7 +37,7 @@ Like tModLoader, the MSBuild SDK will pack your compiled mod into a `.tmod` arch
 
 The MSBuild SDK will generate two launch profiles (one for the client, one for the server), placed in your local `Properties/launchSettings.json`. These profiles will launch an SDK-provided bootstrapping launch wrapper that will be able to apply additional plugins (configured through your project file) to improve your development workflow.
 
-Below is a list of features, associated arguments, and a description of their function.
+Set `TmlBuildBootstrapFeatures` to a semicolon-separated list to choose features. To add a feature to the defaults, use `<TmlBuildBootstrapFeatures>$(TmlBuildBootstrapFeatures);example.plugin</TmlBuildBootstrapFeatures>`. The [extension guide](EXTENSIONS.md) covers project references and NuGet packages.
 
 | plugin id            | arguments                    | description                                                                                                                                                                                                                                                                                                                                                                                   |
 |----------------------|------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
