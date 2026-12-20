@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
@@ -39,6 +40,8 @@ public sealed class PackageModTask : BaseTask
     public string TmlVersion { get; set; } = string.Empty;
 
     public string CacheDir { get; set; } = VersionManager.DefaultCacheDir;
+
+    public string? PackageCacheFile { get; set; }
 
     public string? TmlVersionResolved { get; set; }
 
@@ -107,23 +110,46 @@ public sealed class PackageModTask : BaseTask
         var tmlVersion = GetTmlVersion(cache, TmlVersion);
         var tmodFile = new TmodFile(TmodOutputPath, AssemblyName, properties.Version, tmlVersion);
 
-        tmodFile.AddFile(modDllName, File.ReadAllBytes(modDllPath));
-        // AddAllReferences(tmodFile, properties);
-
+        var assembly = File.ReadAllBytes(modDllPath);
         var modPdbPath = Path.ChangeExtension(modDllPath, ".pdb");
-        var modPdbName = Path.ChangeExtension(modDllName, ".pdb");
+        byte[]? symbols = null;
         if (File.Exists(modPdbPath))
         {
-            Log.LogMessage($"Found PDB to include: {modPdbPath}");
-            tmodFile.AddFile(modPdbName, File.ReadAllBytes(modPdbPath));
+            symbols = File.ReadAllBytes(modPdbPath);
             properties.EacPath = modPdbPath;
         }
 
-        tmodFile.AddFile("Info", properties.ToBytes(tmlVersion.ToString()));
-
-        Log.LogMessage("Adding resources to .tmod...");
+        var info = properties.ToBytes(tmlVersion.ToString());
         var resources = CollectResources(properties);
 
+        var hashes = new byte[resources.Length][];
+        var outputDirectory = Path.GetDirectoryName(TmodOutputPath)!;
+        var inputStamp = string.IsNullOrEmpty(PackageCacheFile) ? null : Path.Combine(ProjectDirectory, PackageCacheFile!);
+        var metadata = inputStamp is null ? "" : PackageFingerprint.Metadata(info, assembly, symbols);
+
+        if (inputStamp is not null && File.Exists(inputStamp) && File.Exists(TmodOutputPath))
+        {
+            Parallel.For(
+                0,
+                resources.Length,
+                i => hashes[i] = PackageFingerprint.HashFile(resources[i])
+            );
+
+            if (PackageFingerprint.IsUpToDate(inputStamp, TmodOutputPath, Fingerprint(), metadata))
+            {
+                Log.LogMessage("Mod package is up to date: {0}", TmodOutputPath);
+                EnableMod(AssemblyName, outputDirectory, cache.RootDirectory);
+                return true;
+            }
+        }
+
+        tmodFile.AddFile(modDllName, assembly);
+        if (symbols is not null)
+        {
+            tmodFile.AddFile(Path.ChangeExtension(modDllName, ".pdb"), symbols);
+        }
+
+        tmodFile.AddFile("Info", info);
         Parallel.For(
             0,
             resources.Length,
@@ -132,6 +158,11 @@ public sealed class PackageModTask : BaseTask
                 var path = resources[i];
                 var relative = path[(ProjectDirectory.Length + 1)..];
                 var data = File.ReadAllBytes(path);
+                if (inputStamp is not null)
+                {
+                    hashes[i] = PackageFingerprint.HashData(data);
+                }
+
                 var converted = ContentConverters.ConvertResource(ref relative, data);
                 {
                     tmodFile.AddFile(relative, converted);
@@ -140,9 +171,11 @@ public sealed class PackageModTask : BaseTask
         );
 
         Log.LogMessage("Writing .tmod file...");
+        byte[]? digest;
         try
         {
-            tmodFile.Save();
+            using var checksum = inputStamp is null ? null : SHA256.Create();
+            digest = tmodFile.Save(checksum);
         }
         catch (Exception e)
         {
@@ -150,16 +183,25 @@ public sealed class PackageModTask : BaseTask
             return false;
         }
 
-        var modsDir = Path.GetDirectoryName(TmodOutputPath);
-        if (modsDir is null)
+        if (inputStamp is not null && digest is not null)
         {
-            Log.LogWarning($"Couldn't traverse up output path to find Mods directory: {TmodOutputPath}");
-            return true;
+            try
+            {
+                PackageFingerprint.Record(inputStamp, digest, Fingerprint(), metadata);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.LogMessage("Could not cache package inputs: {0}", e.Message);
+            }
         }
 
-        EnableMod(AssemblyName, modsDir, cache.RootDirectory);
-
+        EnableMod(AssemblyName, outputDirectory, cache.RootDirectory);
         return true;
+
+        string Fingerprint()
+        {
+            return PackageFingerprint.Inputs(AssemblyName, resources, hashes);
+        }
     }
 
     private string[] CollectResources(BuildProperties properties)

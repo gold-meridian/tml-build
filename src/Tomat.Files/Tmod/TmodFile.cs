@@ -54,7 +54,7 @@ public sealed class TmodFile(
         files.Add(new FileEntry(fileName, -1, size, data.Length, data));
     }
 
-    public void Save()
+    public byte[]? Save(HashAlgorithm? checksum)
     {
         var destination = Path.GetFullPath(path);
         {
@@ -64,7 +64,7 @@ public sealed class TmodFile(
         var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            WriteArchive(temp);
+            var digest = WriteArchive(temp, checksum);
 
             if (File.Exists(destination))
             {
@@ -74,6 +74,8 @@ public sealed class TmodFile(
             {
                 File.Move(temp, destination);
             }
+
+            return digest;
         }
         finally
         {
@@ -81,7 +83,7 @@ public sealed class TmodFile(
         }
     }
 
-    private void WriteArchive(string temp)
+    private byte[]? WriteArchive(string temp, HashAlgorithm? checksum)
     {
         var entries = files.OrderBy(x => x.Name, StringComparer.Ordinal).ToArray();
         for (var i = 1; i < entries.Length; i++)
@@ -142,6 +144,8 @@ public sealed class TmodFile(
         fileStream.Seek(256, SeekOrigin.Current);
 
         writer.Write((int)(fileStream.Length - dataPos));
+        fileStream.Position = 0;
+        return checksum?.ComputeHash(fileStream);
     }
 
     private static bool ShouldCompress(string fileName)
