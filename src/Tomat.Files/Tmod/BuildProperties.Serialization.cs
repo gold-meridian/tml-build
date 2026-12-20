@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Data;
 using System.IO;
 using System.Linq;
 using Tomat.Parsing.Diagnostics;
@@ -62,7 +61,16 @@ partial class BuildProperties
             ProcessProperty(properties, property, value, diagnostics, buildFile, i);
         }
 
-        VerifyRefs(properties.GetReferenceNames(true).ToList());
+        foreach (var duplicate in properties.GetReferenceNames(true).GroupBy(x => x).Where(x => x.Count() > 1))
+        {
+            diagnostics.AddError(
+                origin: buildFile,
+                location: DiagnosticLocation.NO_LOCATION,
+                code: "BUILDTXT",
+                message: $"Duplicate mod or weak reference: {duplicate.Key}"
+            );
+        }
+
         properties.SortAfter = GetDistinctRefs();
 
         return properties;
@@ -73,14 +81,6 @@ partial class BuildProperties
             return properties.GetReferenceNames(true)
                              .Where(dep => !properties.SortBefore.Contains(dep))
                              .Concat(properties.SortAfter).Distinct().ToArray();
-        }
-
-        static void VerifyRefs(List<string> refs)
-        {
-            if (refs.Distinct().Count() != refs.Count)
-            {
-                throw new DuplicateNameException("Duplicate mod or weak references.");
-            }
         }
     }
 
@@ -208,7 +208,7 @@ partial class BuildProperties
                 break;
 
             case "side":
-                if (!Enum.TryParse<ModSide>(value, true, out var side))
+                if (!Enum.TryParse<ModSide>(value, true, out var side) || !Enum.IsDefined(typeof(ModSide), side))
                 {
                     diagnostics.AddError(
                         origin: path,

@@ -12,24 +12,20 @@ public readonly record struct ModReference(string Mod, Version? Target)
     public static ModReference Parse(string spec)
     {
         var split = spec.Split('@');
-
-        switch (split.Length)
+        var name = split[0].Trim();
+        if (name.Length != 0)
         {
-            case 1:
-                return new ModReference(split[0], null);
+            if (split.Length == 1)
+            {
+                return new ModReference(name, null);
+            }
 
-            case > 2:
-                throw new Exception("Invalid mod reference: " + spec);
-
-            default:
-                try
-                {
-                    return new ModReference(split[0], new Version(split[1]));
-                }
-                catch
-                {
-                    throw new Exception("Invalid mod reference: " + spec);
-                }
+            if (split.Length == 2 && Version.TryParse(split[1], out var version))
+            {
+                return new ModReference(name, version);
+            }
         }
+
+        throw new FormatException("Invalid mod reference: " + spec);
     }
 }
