@@ -51,34 +51,43 @@ internal static class PackageFingerprint
              + (symbols is null ? "" : Convert.ToBase64String(HashData(symbols)));
     }
 
-    public static bool IsUpToDate(string stamp, string output, string inputs, string metadata)
+    public static bool TryReuse(string stamp, string output, string inputs, string metadata, TmodFile mod, int count, out bool unchanged)
     {
         try
         {
-            return ReadCache(stamp, output, inputs, metadata);
+            return ReadCache(stamp, output, inputs, metadata, mod, count, out unchanged);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch
         {
+            unchanged = false;
             return false;
         }
     }
 
-    private static bool ReadCache(string stamp, string output, string inputs, string metadata)
+    private static bool ReadCache(string stamp, string output, string inputs, string metadata, TmodFile mod, int count, out bool unchanged)
     {
+        unchanged = false;
         if (new FileInfo(stamp).Length > 512)
         {
             return false;
         }
 
         var record = File.ReadAllLines(stamp);
-        if (record.Length != 3 || record[0] != inputs || record[1] != metadata)
+        if (record.Length != 3 || record[0] != inputs)
         {
             return false;
         }
 
         using var file = new FileStream(output, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         using var sha = SHA256.Create();
-        return record[2] == Convert.ToBase64String(sha.ComputeHash(file));
+        if (record[2] != Convert.ToBase64String(sha.ComputeHash(file)))
+        {
+            return false;
+        }
+
+        unchanged = record[1] == metadata;
+        file.Position = 0;
+        return unchanged || mod.TryImportResources(file, count);
     }
 
     public static void Record(string stamp, byte[] digest, string inputs, string metadata)

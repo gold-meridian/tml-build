@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Tomat.Files.Tmod;
 
@@ -52,6 +53,84 @@ public sealed class TmodFile(
         }
 
         files.Add(new FileEntry(fileName, -1, size, data.Length, data));
+    }
+
+    public bool TryImportResources(Stream previous, int expectedCount)
+    {
+        using var reader = new BinaryReader(previous, Encoding.UTF8, leaveOpen: true);
+        if (Encoding.ASCII.GetString(reader.ReadBytes(4)) != "TMOD")
+        {
+            return false;
+        }
+
+        _ = reader.ReadString();
+        previous.Seek(20 + 256 + 4, SeekOrigin.Current);
+        if (reader.ReadString() != Name)
+        {
+            return false;
+        }
+
+        _ = reader.ReadString();
+        var count = reader.ReadInt32();
+        if (count != expectedCount + 2 && count != expectedCount + 3)
+        {
+            return false;
+        }
+
+        var table = new (string Name, int Length, int Stored)[count];
+        long payloadSize = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var entry = (Name: reader.ReadString(), Length: reader.ReadInt32(), Stored: reader.ReadInt32());
+            {
+                table[i] = entry;
+            }
+            
+            if (entry.Length < 0 || entry.Stored < 0 || entry.Stored > entry.Length)
+            {
+                return false;
+            }
+
+            payloadSize += entry.Stored;
+        }
+
+        if (payloadSize != previous.Length - previous.Position)
+        {
+            return false;
+        }
+
+        var dll = Name + ".dll";
+        var pdb = Name + ".pdb";
+        if (table.Count(x => x.Name != dll && x.Name != pdb && x.Name != "Info") != expectedCount)
+        {
+            return false;
+        }
+
+        var imported = new FileEntry[expectedCount];
+        var index = 0;
+        foreach (var entry in table)
+        {
+            if (entry.Name == dll || entry.Name == pdb || entry.Name == "Info")
+            {
+                previous.Seek(entry.Stored, SeekOrigin.Current);
+                continue;
+            }
+
+            var bytes = reader.ReadBytes(entry.Stored);
+            if (bytes.Length != entry.Stored)
+            {
+                return false;
+            }
+
+            imported[index++] = new FileEntry(entry.Name, -1, entry.Length, entry.Stored, bytes);
+        }
+
+        foreach (var entry in imported)
+        {
+            files.Add(entry);
+        }
+
+        return true;
     }
 
     public byte[]? Save(HashAlgorithm? checksum)

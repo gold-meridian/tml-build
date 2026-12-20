@@ -126,6 +126,7 @@ public sealed class PackageModTask : BaseTask
         var outputDirectory = Path.GetDirectoryName(TmodOutputPath)!;
         var inputStamp = string.IsNullOrEmpty(PackageCacheFile) ? null : Path.Combine(ProjectDirectory, PackageCacheFile!);
         var metadata = inputStamp is null ? "" : PackageFingerprint.Metadata(info, assembly, symbols);
+        var reuseResources = false;
 
         if (inputStamp is not null && File.Exists(inputStamp) && File.Exists(TmodOutputPath))
         {
@@ -135,7 +136,17 @@ public sealed class PackageModTask : BaseTask
                 i => hashes[i] = PackageFingerprint.HashFile(resources[i])
             );
 
-            if (PackageFingerprint.IsUpToDate(inputStamp, TmodOutputPath, Fingerprint(), metadata))
+            reuseResources = PackageFingerprint.TryReuse(
+                inputStamp,
+                TmodOutputPath,
+                Fingerprint(),
+                metadata,
+                tmodFile,
+                resources.Length,
+                out var unchanged
+            );
+
+            if (unchanged)
             {
                 Log.LogMessage("Mod package is up to date: {0}", TmodOutputPath);
                 EnableMod(AssemblyName, outputDirectory, cache.RootDirectory);
@@ -150,25 +161,32 @@ public sealed class PackageModTask : BaseTask
         }
 
         tmodFile.AddFile("Info", info);
-        Parallel.For(
-            0,
-            resources.Length,
-            i =>
-            {
-                var path = resources[i];
-                var relative = path[(ProjectDirectory.Length + 1)..];
-                var data = File.ReadAllBytes(path);
-                if (inputStamp is not null)
+        if (reuseResources)
+        {
+            Log.LogMessage("Reusing compressed resources from {0}", TmodOutputPath);
+        }
+        else
+        {
+            Parallel.For(
+                0,
+                resources.Length,
+                i =>
                 {
-                    hashes[i] = PackageFingerprint.HashData(data);
-                }
+                    var path = resources[i];
+                    var relative = path[(ProjectDirectory.Length + 1)..];
+                    var data = File.ReadAllBytes(path);
+                    if (inputStamp is not null)
+                    {
+                        hashes[i] = PackageFingerprint.HashData(data);
+                    }
 
-                var converted = ContentConverters.ConvertResource(ref relative, data);
-                {
-                    tmodFile.AddFile(relative, converted);
+                    var converted = ContentConverters.ConvertResource(ref relative, data);
+                    {
+                        tmodFile.AddFile(relative, converted);
+                    }
                 }
-            }
-        );
+            );
+        }
 
         Log.LogMessage("Writing .tmod file...");
         byte[]? digest;
