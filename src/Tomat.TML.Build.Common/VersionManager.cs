@@ -398,49 +398,26 @@ public static class VersionManager
         using var fs = new FileStream(cachedVersionsPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         using var br = new BinaryReader(fs);
 
-        // LastUpdated
         var lastUpdated = DateTime.FromBinary(br.ReadInt64());
-
-        // GitHubReleases
         var count = br.ReadInt32();
-        if (count < 0)
+
+        const int alias_bytes = 8 * sizeof(int);
+        const int min_record_bytes = 4 * sizeof(int) + 1;
+        if (count < 0 || (long)count * min_record_bytes + alias_bytes > fs.Length - fs.Position)
         {
             throw new InvalidDataException("Invalid tModLoader version cache");
         }
 
         var gitHubReleases = new List<VersionCache.Release>(count);
+        for (var i = 0; i < count; i++)
         {
-            for (var i = 0; i < gitHubReleases.Capacity; i++)
-            {
-                gitHubReleases.Add(
-                    new VersionCache.Release(
-                        new ModLoaderVersion(
-                            br.ReadInt32(),
-                            br.ReadInt32(),
-                            br.ReadInt32(),
-                            br.ReadInt32()
-                        ),
-                        br.ReadString()
-                    )
-                );
-            }
+            var version = ReadVersion();
+            var url = br.ReadString();
+            gitHubReleases.Add(new VersionCache.Release(version, url));
         }
 
-        // StableVersion
-        var stableVersion = new ModLoaderVersion(
-            br.ReadInt32(),
-            br.ReadInt32(),
-            br.ReadInt32(),
-            br.ReadInt32()
-        );
-
-        // PreviewVersion
-        var previewVersion = new ModLoaderVersion(
-            br.ReadInt32(),
-            br.ReadInt32(),
-            br.ReadInt32(),
-            br.ReadInt32()
-        );
+        var stableVersion = ReadVersion();
+        var previewVersion = ReadVersion();
 
         return new VersionCache(
             versionCacheDir,
@@ -451,5 +428,16 @@ public static class VersionManager
             Platform.GetSteamGamePath("tModLoader"),
             Platform.GetSteamGamePath("tModLoaderDev")
         );
+
+        ModLoaderVersion ReadVersion()
+        {
+            var version = new ModLoaderVersion(br.ReadInt32(), br.ReadInt32(), br.ReadInt32(), br.ReadInt32());
+            if (version.Major < 0 || version.Minor < 0 || version.Patch < 0 || version.Build < 0)
+            {
+                throw new InvalidDataException("Invalid cached tModLoader version");
+            }
+
+            return version;
+        }
     }
 }

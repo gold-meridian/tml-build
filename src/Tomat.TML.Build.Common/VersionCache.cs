@@ -133,7 +133,7 @@ public readonly record struct VersionCache(
 
             if (FindInstallation(staging) is null)
             {
-                throw new InvalidDataException($"Missing tModLoader.dll or tMLMod.targets in {url}");
+                throw new InvalidDataException($"Missing or empty tModLoader.dll or tMLMod.targets in {url}");
             }
 
             // TODO: for testing but probably not needed in prod
@@ -159,12 +159,12 @@ public readonly record struct VersionCache(
     {
         using var downloadTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
 
+        using var client = new HttpClient();
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("tml-build");
+
         var buffer = new byte[81920];
         for (var attempt = 1;; attempt++)
         {
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("tml-build");
-
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(downloadTimeout.Token);
             if (attempt < 3)
             {
@@ -173,10 +173,21 @@ public readonly record struct VersionCache(
 
             try
             {
-                using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                HttpResponseMessage result;
+                try
+                {
+                    result = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                }
+                catch (HttpRequestException) when (attempt < 3 && !downloadTimeout.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(attempt), downloadTimeout.Token).ConfigureAwait(false);
+                    continue;
+                }
+
+                using var response = result;
                 if (!response.IsSuccessStatusCode)
                 {
-                    if ((int)response.StatusCode >= 500 && attempt < 3)
+                    if ((int)response.StatusCode is 408 or >= 500 && attempt < 3)
                     {
                         await Task.Delay(TimeSpan.FromSeconds(attempt), downloadTimeout.Token).ConfigureAwait(false);
                         continue;
@@ -226,7 +237,13 @@ public readonly record struct VersionCache(
 
     private static bool HasFiles(string path)
     {
-        return File.Exists(Path.Combine(path, "tModLoader.dll"))
-            && File.Exists(Path.Combine(path, "tMLMod.targets"));
+        return IsNonEmpty(Path.Combine(path, "tModLoader.dll"))
+            && IsNonEmpty(Path.Combine(path, "tMLMod.targets"));
+
+        static bool IsNonEmpty(string file)
+        {
+            var info = new FileInfo(file);
+            return info is { Exists: true, Length: > 0 };
+        }
     }
 }

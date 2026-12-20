@@ -69,6 +69,95 @@ public class VersionCacheTests
     }
 
     [Test]
+    public void PartialFeedUpdatesStableAndPreservesKnownPreview()
+    {
+        var cache = VersionManager.FromReleaseFeed(
+            LocalCache() with { PreviewVersion = preview },
+            """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry><title>1.4.4-refs/heads/stable Version Update: v2026.09.3.1</title><link href="https://github.com/tModLoader/tModLoader/releases/tag/v2026.09.3.1"/></entry>
+            </feed>
+            """
+        );
+
+        Assert.Multiple(
+            () =>
+            {
+                Assert.That(cache.StableVersion, Is.EqualTo(stable));
+                Assert.That(cache.PreviewVersion, Is.EqualTo(preview));
+            }
+        );
+    }
+
+    [Test]
+    public void FutureTimestampAndInvalidRetryCannotBlockRefresh()
+    {
+        var cache = LocalCache();
+        VersionManager.RefreshCache(
+            ref cache,
+            null,
+            null,
+            old => old with { LastUpdated = DateTime.UtcNow.AddDays(3), StableVersion = stable, PreviewVersion = preview }
+        );
+        File.WriteAllText(Path.Combine(root, "cached_versions.retry"), long.MaxValue.ToString());
+
+        var refreshed = VersionManager.RefreshCache(
+            ref cache,
+            TimeSpan.FromHours(1),
+            null,
+            old => old with { LastUpdated = DateTime.UtcNow }
+        );
+
+        Assert.Multiple(
+            () =>
+            {
+                Assert.That(refreshed, Is.True);
+                Assert.That(File.Exists(Path.Combine(root, "cached_versions.retry")), Is.False);
+            }
+        );
+    }
+
+    [Test]
+    public void InvalidReleaseCountDiscardsCache()
+    {
+        using (var writer = new BinaryWriter(File.Create(Path.Combine(root, "cached_versions"))))
+        {
+            writer.Write(DateTime.UtcNow.ToBinary());
+            writer.Write(int.MaxValue);
+        }
+
+        Assert.That(VersionManager.ReadCachedVersions(root).LastUpdated, Is.EqualTo(DateTime.MinValue));
+    }
+
+    [Test]
+    public void NegativeVersionComponentDiscardsCache()
+    {
+        var cache = LocalCache();
+        VersionManager.RefreshCache(
+            ref cache,
+            null,
+            null,
+            old => old with { LastUpdated = DateTime.UtcNow, StableVersion = stable with { Build = -1 } }
+        );
+
+        Assert.That(VersionManager.ReadCachedVersions(root).LastUpdated, Is.EqualTo(DateTime.MinValue));
+    }
+
+    [TestCase("tModLoader.dll")]
+    [TestCase("tMLMod.targets")]
+    public void EmptyFileInvalidatesInstallation(string file)
+    {
+        var cache = LocalCache();
+        var path = Path.Combine(cache.ExtractDir, stable.ToString());
+        Directory.CreateDirectory(path);
+        File.WriteAllText(Path.Combine(path, "tModLoader.dll"), "test assembly");
+        File.WriteAllText(Path.Combine(path, "tMLMod.targets"), "<Project/>");
+        File.WriteAllBytes(Path.Combine(path, file), []);
+
+        Assert.That(cache.IsVersionExtracted(stable), Is.False);
+    }
+
+    [Test]
     public void ParallelColdRefreshFetchesOnceAndRecoversTruncatedCache()
     {
         File.WriteAllBytes(Path.Combine(root, "cached_versions"), [1, 2]);
