@@ -13,6 +13,8 @@ public sealed class LaunchSettingsTask : BaseTask
     [Required]
     public string ProjectDirectory { get; set; } = string.Empty;
 
+    public ITaskItem[] BootstrapPlugins { get; set; } = [];
+
     protected override bool Run()
     {
         var propertiesDir = Path.Combine(ProjectDirectory, "Properties");
@@ -39,11 +41,11 @@ public sealed class LaunchSettingsTask : BaseTask
 
             Log.LogMessage("Creating generated profiles...");
 
-            var profiles = (JObject?)launchSettings["profiles"] ?? new JObject();
-            launchSettings["profiles"] = profiles;
-
-            profiles["Terraria Client"] = MakeLaunchSettings("client");
-            profiles["Terraria Server"] = MakeLaunchSettings("server");
+            var profiles = (JObject)(launchSettings["profiles"] ??= new JObject());
+            {
+                UpdateProfile("Terraria Client", "client");
+                UpdateProfile("Terraria Server", "server");
+            }
 
             Log.LogMessage("Writing generated profiles...");
 
@@ -57,6 +59,12 @@ public sealed class LaunchSettingsTask : BaseTask
             }
 
             return true;
+
+            void UpdateProfile(string name, string mode)
+            {
+                var profile = (JObject)(profiles[name] ??= new JObject());
+                profile.Merge(MakeLaunchSettings(mode));
+            }
         }
         catch (Exception e)
         {
@@ -64,9 +72,9 @@ public sealed class LaunchSettingsTask : BaseTask
             return false;
         }
 
-        static JObject MakeLaunchSettings(string mode)
+        JObject MakeLaunchSettings(string mode)
         {
-            var settings = new[]
+            var settings = new List<string>
             {
                 // The working directory to change to.
                 "--working-directory", "\"$(tMLSteamPath).\"",
@@ -90,6 +98,12 @@ public sealed class LaunchSettingsTask : BaseTask
                 // enable.
                 "--features", "\"$(TmlBuildBootstrapFeatures)\"",
             };
+
+            if (BootstrapPlugins.Length > 0)
+            {
+                settings.Add("--plugin-manifest");
+                settings.Add("\"$(TargetDir)$(MSBuildProjectName).tmlplugins\"");
+            }
 
             return new JObject
             {

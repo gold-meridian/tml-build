@@ -68,6 +68,8 @@
              See FEATURES.md for a list of available flags.
              -->
         <TmlBuildBootstrapFeatures Condition="'$(TmlBuildBootstrapFeatures)' == ''">tomat.environmentmodlist;tomat.enablemod;lolxd87.splashskip;tomat.assethotreloading</TmlBuildBootstrapFeatures>
+        <TmlBuildEnableBootstrapPlugins Condition="'$(TmlBuildEnableBootstrapPlugins)' == ''">true</TmlBuildEnableBootstrapPlugins>
+        <TmlBuildBootstrapFeatures Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true' AND '$(TmlBuildAdditionalBootstrapFeatures)' != ''">$(TmlBuildBootstrapFeatures);$(TmlBuildAdditionalBootstrapFeatures)</TmlBuildBootstrapFeatures>
     </PropertyGroup>
 
     <!-- Restore prepares the files.  The build's separate evaluation imports
@@ -198,10 +200,25 @@
          account for older versions. -->
     <Target Name="BuildMod"/>
 
+    <Target Name="PrepareTmlBootstrapPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences"
+            Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
+        <PropertyGroup>
+            <_TmlPluginManifest>$(TargetDir)$(MSBuildProjectName).tmlplugins</_TmlPluginManifest>
+        </PropertyGroup>
+        <WriteLinesToFile File="$(_TmlPluginManifest)" Lines="@(TmlBootstrapPlugin->'%(FullPath)')"
+                          Condition="'@(TmlBootstrapPlugin)' != ''" Overwrite="true" WriteOnlyWhenDifferent="true"/>
+        <ItemGroup Condition="'@(TmlBootstrapPlugin)' != ''">
+            <FileWrites Include="$(_TmlPluginManifest)"/>
+        </ItemGroup>
+    </Target>
+
     <!-- Produce a launchSettings.json file to run the mod. -->
     <UsingTask TaskName="LaunchSettingsTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
     <Target Name="ProduceBootstrappedLaunchSettingsForMod" BeforeTargets="BeforeBuild" Condition="'$(TmlBuildGenerateLaunchSettings)' == 'true'">
-        <LaunchSettingsTask ProjectDirectory="$(MSBuildProjectDirectory)"/>
+        <ItemGroup Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true'">
+            <_TmlLaunchPlugins Include="@(TmlBootstrapPlugin)"/>
+        </ItemGroup>
+        <LaunchSettingsTask ProjectDirectory="$(MSBuildProjectDirectory)" BootstrapPlugins="@(_TmlLaunchPlugins)"/>
     </Target>
 
     <!-- Package the most post-build into a .tmod file. -->
