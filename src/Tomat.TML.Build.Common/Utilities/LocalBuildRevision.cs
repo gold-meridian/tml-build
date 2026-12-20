@@ -72,7 +72,7 @@ public sealed record LocalBuildRevision(
 
         var mdReader = peReader.GetMetadataReader();
 
-        foreach (var handle in mdReader.CustomAttributes)
+        foreach (var handle in mdReader.GetAssemblyDefinition().GetCustomAttributes())
         {
             var attr = mdReader.GetCustomAttribute(handle);
 
