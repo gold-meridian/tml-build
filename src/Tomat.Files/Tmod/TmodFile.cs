@@ -3,8 +3,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace Tomat.Files.Tmod;
 
@@ -56,11 +56,46 @@ public sealed class TmodFile(
 
     public void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var fileStream = File.Create(path);
+        var destination = Path.GetFullPath(path);
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        }
+
+        var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            WriteArchive(temp);
+
+            if (File.Exists(destination))
+            {
+                File.Replace(temp, destination, null);
+            }
+            else
+            {
+                File.Move(temp, destination);
+            }
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    private void WriteArchive(string temp)
+    {
+        var entries = files.OrderBy(x => x.Name, StringComparer.Ordinal).ToArray();
+        for (var i = 1; i < entries.Length; i++)
+        {
+            if (entries[i - 1].Name == entries[i].Name)
+            {
+                throw new InvalidDataException($"Duplicate file entries found: '{entries[i].Name}'");
+            }
+        }
+
+        using var fileStream = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         using var writer = new BinaryWriter(fileStream);
 
-        writer.Write(Encoding.ASCII.GetBytes("TMOD"));
+        writer.Write([.. "TMOD"u8]);
         writer.Write(ModLoaderVersion.ToString());
 
         var hashPos = (int)fileStream.Position;
@@ -70,9 +105,9 @@ public sealed class TmodFile(
         writer.Write(Name);
         writer.Write(Version.ToString());
 
-        writer.Write(files.Count);
+        writer.Write(entries.Length);
 
-        foreach (var f in files)
+        foreach (var f in entries)
         {
             Debug.Assert(f.CachedBytes is not null);
 
@@ -87,7 +122,7 @@ public sealed class TmodFile(
         }
 
         var offset = (int)fileStream.Position;
-        foreach (var f in files)
+        foreach (var f in entries)
         {
             Debug.Assert(f.CachedBytes is not null);
 
@@ -98,7 +133,8 @@ public sealed class TmodFile(
         }
 
         fileStream.Position = dataPos;
-        var hash = SHA1.Create().ComputeHash(fileStream);
+        using var sha1 = SHA1.Create();
+        var hash = sha1.ComputeHash(fileStream);
 
         fileStream.Position = hashPos;
         writer.Write(hash);
