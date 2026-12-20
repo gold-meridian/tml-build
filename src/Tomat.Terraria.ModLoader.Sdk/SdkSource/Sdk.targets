@@ -199,6 +199,7 @@
                         TmlVersion="$(TmlVersion)"
                         TmlVersionResolved="$(TmlVersionResolved)"
                         TmodOutputPath="$(TmodOutputPath)"
+                        PackageCacheFile="$(IntermediateOutputPath)$(MSBuildProjectName).tmod.inputs"
                         BuildFilePath="$(ModManifestPath)"
                         DescriptionFilePath="$(ModDescriptionPath)"/>
     </Target>

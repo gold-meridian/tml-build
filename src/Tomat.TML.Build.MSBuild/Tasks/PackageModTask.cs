@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
@@ -39,6 +40,8 @@ public sealed class PackageModTask : BaseTask
     public string TmlVersion { get; set; } = string.Empty;
 
     public string CacheDir { get; set; } = VersionManager.DefaultCacheDir;
+
+    public string? PackageCacheFile { get; set; }
 
     public string? TmlVersionResolved { get; set; }
 
@@ -107,31 +110,90 @@ public sealed class PackageModTask : BaseTask
         var tmlVersion = GetTmlVersion(cache, TmlVersion);
         var tmodFile = new TmodFile(TmodOutputPath, AssemblyName, properties.Version, tmlVersion);
 
-        tmodFile.AddFile(modDllName, File.ReadAllBytes(modDllPath));
-        // AddAllReferences(tmodFile, properties);
-
+        var assembly = File.ReadAllBytes(modDllPath);
         var modPdbPath = Path.ChangeExtension(modDllPath, ".pdb");
-        var modPdbName = Path.ChangeExtension(modDllName, ".pdb");
+        byte[]? symbols = null;
         if (File.Exists(modPdbPath))
         {
-            Log.LogMessage($"Found PDB to include: {modPdbPath}");
-            tmodFile.AddFile(modPdbName, File.ReadAllBytes(modPdbPath));
+            symbols = File.ReadAllBytes(modPdbPath);
             properties.EacPath = modPdbPath;
         }
 
-        tmodFile.AddFile("Info", properties.ToBytes(tmlVersion.ToString()));
+        var info = properties.ToBytes(tmlVersion.ToString());
+        var resources = CollectResources(properties);
 
-        Log.LogMessage("Adding resources to .tmod...");
-        var resources = Directory.GetFiles(ProjectDirectory, "*", SearchOption.AllDirectories)
-                                 .Where(x => !IgnoreResource(properties, x))
-                                 .ToList();
+        var hashes = new byte[resources.Length][];
+        var outputDirectory = Path.GetDirectoryName(TmodOutputPath)!;
+        var inputStamp = string.IsNullOrEmpty(PackageCacheFile) ? null : Path.Combine(ProjectDirectory, PackageCacheFile!);
+        var metadata = inputStamp is null ? "" : PackageFingerprint.Metadata(info, assembly, symbols);
+        var reuseResources = false;
 
-        Parallel.ForEach(resources, x => AddResource(tmodFile, x));
+        if (inputStamp is not null && File.Exists(inputStamp) && File.Exists(TmodOutputPath))
+        {
+            Parallel.For(
+                0,
+                resources.Length,
+                i => hashes[i] = PackageFingerprint.HashFile(resources[i])
+            );
+
+            reuseResources = PackageFingerprint.TryReuse(
+                inputStamp,
+                TmodOutputPath,
+                Fingerprint(),
+                metadata,
+                tmodFile,
+                resources.Length,
+                out var unchanged
+            );
+
+            if (unchanged)
+            {
+                Log.LogMessage("Mod package is up to date: {0}", TmodOutputPath);
+                EnableMod(AssemblyName, outputDirectory, cache.RootDirectory);
+                return true;
+            }
+        }
+
+        tmodFile.AddFile(modDllName, assembly);
+        if (symbols is not null)
+        {
+            tmodFile.AddFile(Path.ChangeExtension(modDllName, ".pdb"), symbols);
+        }
+
+        tmodFile.AddFile("Info", info);
+        if (reuseResources)
+        {
+            Log.LogMessage("Reusing compressed resources from {0}", TmodOutputPath);
+        }
+        else
+        {
+            Parallel.For(
+                0,
+                resources.Length,
+                i =>
+                {
+                    var path = resources[i];
+                    var relative = path[(ProjectDirectory.Length + 1)..];
+                    var data = File.ReadAllBytes(path);
+                    if (inputStamp is not null)
+                    {
+                        hashes[i] = PackageFingerprint.HashData(data);
+                    }
+
+                    var converted = ContentConverters.ConvertResource(ref relative, data);
+                    {
+                        tmodFile.AddFile(relative, converted);
+                    }
+                }
+            );
+        }
 
         Log.LogMessage("Writing .tmod file...");
+        byte[]? digest;
         try
         {
-            tmodFile.Save();
+            using var checksum = inputStamp is null ? null : SHA256.Create();
+            digest = tmodFile.Save(checksum);
         }
         catch (Exception e)
         {
@@ -139,53 +201,71 @@ public sealed class PackageModTask : BaseTask
             return false;
         }
 
-        var modsDir = Path.GetDirectoryName(TmodOutputPath);
-        if (modsDir is null)
+        if (inputStamp is not null && digest is not null)
         {
-            Log.LogWarning($"Couldn't traverse up output path to find Mods directory: {TmodOutputPath}");
-            return true;
+            try
+            {
+                PackageFingerprint.Record(inputStamp, digest, Fingerprint(), metadata);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.LogMessage("Could not cache package inputs: {0}", e.Message);
+            }
         }
 
-        EnableMod(AssemblyName, modsDir, cache.RootDirectory);
-
+        EnableMod(AssemblyName, outputDirectory, cache.RootDirectory);
         return true;
+
+        string Fingerprint()
+        {
+            return PackageFingerprint.Inputs(AssemblyName, resources, hashes);
+        }
     }
 
-    private void AddResource(TmodFile tmodFile, string resourcePath)
+    private string[] CollectResources(BuildProperties properties)
     {
-        // TODO: Naive
-        var relPath = resourcePath[(ProjectDirectory.Length + 1)..];
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var ignore = properties.CreateIgnoreFilter();
 
-        Log.LogMessage($"Adding resource: {relPath}");
-
-        using var fs = File.OpenRead(resourcePath);
-        using var ms = new MemoryStream();
-
-        if (!ContentConverters.Convert(ref relPath, fs, ms))
+        var paths = new List<string>();
+        foreach (var path in Directory.EnumerateFileSystemEntries(ProjectDirectory))
         {
-            fs.CopyTo(ms);
+            var name = Path.GetFileName(path);
+            if (name[0] == '.' || string.Equals(name, "bin", comparison) || string.Equals(name, "obj", comparison))
+            {
+                continue;
+            }
+
+            if (Directory.Exists(path))
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                {
+                    Add(file);
+                }
+            }
+            else if (name is not ("build.txt" or "TML.Mod.toml"))
+            {
+                Add(path);
+            }
         }
 
-        tmodFile.AddFile(relPath, ms.ToArray());
-    }
+        paths.Sort(StringComparer.Ordinal);
+        return [.. paths];
 
-    private bool IgnoreResource(BuildProperties properties, string resourcePath)
-    {
-        // TODO: Naive
-        var relPath = resourcePath[(ProjectDirectory.Length + 1)..];
+        void Add(string path)
+        {
+            // Make sure we don't package the archive inside itself from old
+            // builds if it's set to output to a visible directory.
+            if (string.Equals(path, TmodOutputPath, comparison)
+             || Path.GetFileName(path) == "Thumbs.db"
+             || (!properties.IncludeSource && source_extensions.Contains(Path.GetExtension(path)))
+             || ignore(path[(ProjectDirectory.Length + 1)..]))
+            {
+                return;
+            }
 
-        // Make sure we don't package the archive inside itself from old builds
-        // if it's set to output to a visible directory.
-        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return string.Equals(resourcePath, TmodOutputPath, comparison)
-            || properties.IgnoreFile(relPath)
-            || relPath[0] == '.'
-            || relPath.StartsWith("bin" + Path.DirectorySeparatorChar)
-            || relPath.StartsWith("obj" + Path.DirectorySeparatorChar)
-            || relPath == "build.txt"
-            || relPath == "TML.Mod.toml"
-            || (!properties.IncludeSource && source_extensions.Contains(Path.GetExtension(resourcePath)))
-            || Path.GetFileName(resourcePath) == "Thumbs.db";
+            paths.Add(path);
+        }
     }
 
     private void EnableMod(string modName, string modsDir, string cacheDirectory)
