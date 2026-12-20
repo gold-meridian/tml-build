@@ -35,6 +35,7 @@
 
     <PropertyGroup>
         <!-- Configures specific tasks the SDK provides. -->
+        <TmlBuildMod Condition="'$(TmlBuildBootstrapPlugin)' == 'true'">false</TmlBuildMod>
         <TmlBuildMod Condition="'$(TmlBuildMod)' == ''">true</TmlBuildMod>
         <TmlBuildUseShaderCompile Condition="'$(TmlBuildUseShaderCompile)' == ''">$(TmlBuildMod)</TmlBuildUseShaderCompile>
         <TmlBuildUseLocalizationCompiler Condition="'$(TmlBuildUseLocalizationCompiler)' == ''">$(TmlBuildMod)</TmlBuildUseLocalizationCompiler>
@@ -48,6 +49,8 @@
         <DotNetName Condition=" '$(OS)' == 'Unix' ">dotnet</DotNetName>
         <DotNetName Condition=" '$(DotNetName)' == '' ">dotnet</DotNetName>
     </PropertyGroup>
+
+    <Import Project="BootstrapPlugin.targets" Condition="'$(TmlBuildBootstrapPlugin)' == 'true'"/>
 
     <!-- Relevant default settings for tml-build. -->
     <PropertyGroup>
@@ -200,6 +203,10 @@
          account for older versions. -->
     <Target Name="BuildMod"/>
 
+    <ItemGroup Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true'">
+        <ProjectReference Include="@(TmlBootstrapPluginProject)" ReferenceOutputAssembly="false" OutputItemType="TmlBootstrapPlugin" PrivateAssets="all"/>
+    </ItemGroup>
+
     <Target Name="PrepareTmlBootstrapPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences"
             Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
         <PropertyGroup>
@@ -216,7 +223,7 @@
     <UsingTask TaskName="LaunchSettingsTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
     <Target Name="ProduceBootstrappedLaunchSettingsForMod" BeforeTargets="BeforeBuild" Condition="'$(TmlBuildGenerateLaunchSettings)' == 'true'">
         <ItemGroup Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true'">
-            <_TmlLaunchPlugins Include="@(TmlBootstrapPlugin)"/>
+            <_TmlLaunchPlugins Include="@(TmlBootstrapPlugin);@(ProjectReference->WithMetadataValue('OutputItemType', 'TmlBootstrapPlugin'))"/>
         </ItemGroup>
         <LaunchSettingsTask ProjectDirectory="$(MSBuildProjectDirectory)" BootstrapPlugins="@(_TmlLaunchPlugins)"/>
     </Target>

@@ -1,0 +1,23 @@
+<Project>
+
+    <PropertyGroup>
+        <PackageId Condition="'$(PackageId)' == ''">$(MSBuildProjectName)</PackageId>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_PackTmlBootstrapPlugin</TargetsForTfmSpecificContentInPackage>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="Tomat.TML.ClientBootstrap" HintPath="$(TmlBuildBootstrapRoot)Tomat.TML.ClientBootstrap.dll" Private="false" ExternallyResolved="true"/>
+        <None Include="$(MSBuildThisFileDirectory)BootstrapPlugin.Package.targets" Pack="true" PackagePath="build/$(PackageId).targets"/>
+    </ItemGroup>
+
+    <Target Name="_PackTmlBootstrapPlugin" DependsOnTargets="ResolveReferences">
+        <ItemGroup>
+            <TfmSpecificPackageFile Include="$(TargetPath)" PackagePath="tools/tml-build/$(TargetFramework)/$(PackageId).dll"/>
+            <TfmSpecificPackageFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'" PackagePath="tools/tml-build/$(TargetFramework)/"/>
+        </ItemGroup>
+    </Target>
+
+</Project>

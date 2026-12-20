@@ -1,0 +1,7 @@
+<Project>
+
+    <ItemGroup>
+        <TmlBootstrapPlugin Include="$(MSBuildThisFileDirectory)../tools/tml-build/$(TargetFramework)/$(MSBuildThisFileName).dll"/>
+    </ItemGroup>
+
+</Project>
