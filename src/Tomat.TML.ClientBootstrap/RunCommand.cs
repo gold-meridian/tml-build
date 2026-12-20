@@ -46,7 +46,7 @@ public sealed class RunCommand : ICommand
 
     async ValueTask ICommand.ExecuteAsync(IConsole console)
     {
-        var enabledFeatures = Features.Split(';').Select(x => x.ToLowerInvariant()).ToArray();
+        var enabledFeatures = Features.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
         // Remove the sentinel '.' used to avoid issues with trailing
         // backslashes.  Generally the path will end with a '\', so the
