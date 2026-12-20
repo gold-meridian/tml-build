@@ -22,7 +22,7 @@ public static class SavePathLocator
     {
         var saveFolder = FindSaveFolder(cache, tmlVersion, log);
 
-        return Path.Combine(saveFolder, "Mods", Path.ChangeExtension(assemblyName, ".tmod"));
+        return Path.Combine(saveFolder, "Mods", assemblyName + ".tmod");
     }
 
     private static string FindSaveFolder(VersionCache cache, string tmlVersion, TaskLoggingHelper log)
@@ -104,29 +104,6 @@ public static class SavePathLocator
 
         if (ModLoaderVersion.TryParse(tmlVersion, out var version))
         {
-            /*
-            log.LogWarning($"Failed to parse tML version, defaulting to stable: {tmlVersion}");
-            return BuildPurpose.Stable;
-            */
-
-            /*
-            log.LogMessage("Parsed tML version as numeric version");
-
-            if (version == cache.StableVersion)
-            {
-                log.LogMessage("Matched tML version with known stable");
-                return BuildPurpose.Stable;
-            }
-
-            if (version == cache.PreviewVersion)
-            {
-                log.LogMessage("Matched tML version with known preview");
-            }
-
-            log.LogWarning("Numeric tML version does not correspond to known current stable or preview versions, assuming stable");
-            return BuildPurpose.Stable;
-            */
-
             var path = cache.GetVersionExtractDir(version);
             if (!Directory.Exists(path))
             {
