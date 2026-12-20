@@ -20,7 +20,7 @@ internal sealed record HotReloadContext(Mod Mod) : IDisposable
 {
     public FileSystemWatcher Watcher { get; } = new(Path.GetFullPath(Mod.SourceFolder))
     {
-        NotifyFilter = NotifyFilters.Attributes | NotifyFilters.Security | NotifyFilters.Size | NotifyFilters.CreationTime | NotifyFilters.DirectoryName | NotifyFilters.FileName | NotifyFilters.LastAccess | NotifyFilters.LastWrite,
+        NotifyFilter = NotifyFilters.Attributes | NotifyFilters.Security | NotifyFilters.Size | NotifyFilters.CreationTime | NotifyFilters.DirectoryName | NotifyFilters.FileName | NotifyFilters.LastWrite,
         IncludeSubdirectories = true,
         EnableRaisingEvents = true,
     };
@@ -53,7 +53,6 @@ internal static class HotAssetSystem
     private static string[] supportedExtensions = [];
 
     private static CancellationTokenSource? tokenSource;
-    private static readonly object token_lock = new();
 
     public static void Initialize(in LaunchContext ctx)
     {
@@ -99,9 +98,9 @@ internal static class HotAssetSystem
                 {
                     return ctx.Source.OpenStream(assetName);
                 }
-
-                return orig(self, assetName);
             }
+
+            return orig(self, assetName);
         }
 
         static void Load_HandleModListeners(Action<CancellationToken> orig, CancellationToken token)
@@ -145,21 +144,21 @@ internal static class HotAssetSystem
         {
             try
             {
+                HotReloadContext[] listeners;
+                CancellationTokenSource? previous;
                 lock (mods)
                 {
-                    foreach (var mod in mods.Values)
-                    {
-                        mod.Dispose();
-                    }
-
+                    listeners = mods.Values.ToArray();
                     mods.Clear();
+                    previous = tokenSource;
+                    tokenSource = null;
                 }
 
-                lock (token_lock)
+                previous?.Cancel();
+                previous?.Dispose();
+                foreach (var mod in listeners)
                 {
-                    tokenSource?.Cancel();
-                    tokenSource?.Dispose();
-                    tokenSource = null;
+                    mod.Dispose();
                 }
             }
             catch (Exception e)
@@ -178,7 +177,7 @@ internal static class HotAssetSystem
 
     private static void SpinUpThread()
     {
-        lock (token_lock)
+        lock (mods)
         {
             if (tokenSource is not null)
             {
@@ -186,57 +185,41 @@ internal static class HotAssetSystem
             }
 
             tokenSource = new CancellationTokenSource();
-            Task.Run(UpdateAssetReloader, tokenSource.Token);
+            var token = tokenSource.Token;
+            Task.Run(() => UpdateAssetReloader(token), token);
         }
 
-        return;
-
-        static async Task UpdateAssetReloader()
+        static async Task UpdateAssetReloader(CancellationToken token)
         {
             try
             {
-                lock (token_lock)
+                while (!token.IsCancellationRequested)
                 {
-                    if (tokenSource is null)
-                    {
-                        return;
-                    }
-
-                    tokenSource.Token.ThrowIfCancellationRequested();
-                }
-
-                while (true)
-                {
-                    lock (token_lock)
-                    {
-                        if (tokenSource is null)
-                        {
-                            return;
-                        }
-
-                        tokenSource.Token.ThrowIfCancellationRequested();
-                    }
-
+                    HotReloadContext[] pending;
                     lock (mods)
                     {
-                        foreach (var mod in mods.Values.Where(n => n.NeedsReload))
-                        {
-                            ReloadModAssets(mod);
-                        }
+                        pending = mods.Values.Where(mod => mod.NeedsReload).ToArray();
                     }
 
-                    await Task.Delay(1000);
+                    foreach (var mod in pending)
+                    {
+                        ReloadModAssets(mod);
+                    }
+
+                    await Task.Delay(1000, token);
                 }
             }
             finally
             {
-                lock (token_lock)
+                lock (mods)
                 {
-                    tokenSource = null;
+                    if (tokenSource?.Token == token)
+                    {
+                        tokenSource.Dispose();
+                        tokenSource = null;
+                    }
                 }
             }
-
-            // ReSharper disable once FunctionNeverReturns
         }
     }
 
@@ -246,12 +229,19 @@ internal static class HotAssetSystem
         Main.RunOnMainThread(
             () =>
             {
-                IsReloadingAssetsRightNow = true;
+                lock (mods)
+                {
+                    if (!mod.NeedsReload || !mods.TryGetValue(mod.Mod.Name, out var current) || !ReferenceEquals(current, mod))
+                    {
+                        return;
+                    }
 
+                    mod.NeedsReload = false;
+                }
+
+                IsReloadingAssetsRightNow = true;
                 try
                 {
-                    mod.NeedsReload = false;
-
                     // First set to only the normal content source to unapply any
                     // previous hot reload changes, then apply with the hot reload
                     // source to re-apply changes.
@@ -272,34 +262,47 @@ internal static class HotAssetSystem
     private static void OnFileChanged(HotReloadContext mod, FileSystemEventArgs args)
     {
         var change = new HotAssetChange(args);
-        if (change.IsIgnored)
+
+        var oldName = change.OldAssetName;
+        var add = args.ChangeType != WatcherChangeTypes.Deleted && !change.IsIgnored;
+        var extension = Path.GetExtension(change.AssetName);
+        if (add && reloader_by_extension.TryGetValue(extension, out var reloader))
+        {
+            lock (mods)
+            {
+                if (!mods.TryGetValue(mod.Mod.Name, out var listener) || !ReferenceEquals(listener, mod))
+                {
+                    return;
+                }
+            }
+
+            reloader.OnWatcherUpdate(change.FullPath);
+            add = reloader.QueuePath(change.AssetName);
+        }
+
+        add = add && supportedExtensions.Contains(extension);
+        if (!add && !supportedExtensions.Contains(Path.GetExtension(oldName ?? change.AssetName)))
         {
             return;
         }
 
-        var extension = Path.GetExtension(change.AssetName);
-        if (reloader_by_extension.TryGetValue(extension, out var reloader))
+        lock (mods)
         {
-            reloader.OnWatcherUpdate(change.FullPath);
-            if (!reloader.QueuePath(change.AssetName))
+            if (!mods.TryGetValue(mod.Mod.Name, out var current) || !ReferenceEquals(current, mod))
             {
                 return;
             }
-        }
 
-        if (!supportedExtensions.Contains(extension))
-        {
-            return;
-        }
+            var paths = mod.Source.AssetPaths;
+            if (!add && !paths.Contains(oldName ?? change.AssetName))
+            {
+                return;
+            }
 
-        var paths = mod.Source.AssetPaths.Where(x => x != change.AssetName && x != change.OldAssetName);
-        if (args.ChangeType != WatcherChangeTypes.Deleted)
-        {
-            paths = paths.Append(change.AssetName);
+            var updated = paths.Where(x => x != change.AssetName && x != oldName);
+            mod.Source.AssetPaths = add ? updated.Append(change.AssetName).ToArray() : updated.ToArray();
+            mod.Source.RefreshAssetNames();
+            mod.NeedsReload = true;
         }
-
-        mod.Source.AssetPaths = paths.ToArray();
-        mod.Source.RefreshAssetNames();
-        mod.NeedsReload = true;
     }
 }
