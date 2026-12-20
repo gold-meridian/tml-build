@@ -208,6 +208,12 @@
         <CompileShadersTask CompilationUnits="@(ShaderCompile)"
                             NativesDir="$(TmlBuildNativeRoot)"
                             ProjectDirectory="$(MSBuildProjectDirectory)"/>
+
+        <!-- Update included shader files when compiling binaries for the first
+             time. -->
+        <ItemGroup>
+            <AdditionalFiles Include="**/*.fxc" Exclude="@(AdditionalFiles)"/>
+        </ItemGroup>
     </Target>
 
 </Project>
