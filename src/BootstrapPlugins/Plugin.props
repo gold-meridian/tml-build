@@ -9,4 +9,15 @@
     <Import Project="GameReference.targets"/>
     <Import Project="../Tomat.Terraria.ModLoader.Sdk/SdkSource/BootstrapPlugin.targets"/>
 
+    <Target Name="GetBundledPluginFiles" DependsOnTargets="ResolveReferences" Returns="@(_PluginFile)">
+        <ItemGroup>
+            <_PluginFile Include="$(TargetPath)" EntryPoint="true"/>
+            <_PluginFile Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')"/>
+            <_PluginFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll' OR '%(Extension)' == '.pdb'"/>
+            <_PluginFile>
+                <Framework>$(TargetFramework)</Framework>
+            </_PluginFile>
+        </ItemGroup>
+    </Target>
+
 </Project>

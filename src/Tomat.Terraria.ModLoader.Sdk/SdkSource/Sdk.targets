@@ -47,10 +47,6 @@
         <TargetFramework Condition="'$(TargetFramework)' == ''">net8.0</TargetFramework>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(TargetFramework)' != '' AND $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
-        <TmlBuildBootstrapRoot>$(TmlBuildSdkRoot)bootstrap10\</TmlBuildBootstrapRoot>
-    </PropertyGroup>
-
     <!-- Default settings for mods and related projects. -->
     <PropertyGroup>
         <LangVersion Condition="'$(LangVersion)' == ''">latest</LangVersion>

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Runtime.Versioning;
 
 namespace Tomat.TML.ClientBootstrap.Framework;
 
@@ -126,15 +127,26 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
 
     public void AddBundledPlugins()
     {
-        LoadManifest(Path.ChangeExtension(typeof(PluginRepository).Assembly.Location, ".tmlplugins"), bundled: true);
+        AddBundledPlugins(game: null);
+    }
+
+    internal void AddBundledPlugins(Assembly? game)
+    {
+        var target = game?.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
+        var version = target is null ? Environment.Version : new FrameworkName(target).Version;
+        var framework = version.Major >= 10 ? "net10.0" : "net8.0";
+        var manifest = Path.ChangeExtension(typeof(PluginRepository).Assembly.Location, ".tmlplugins");
+        {
+            LoadManifest(manifest, Path.Combine(Path.GetDirectoryName(manifest)!, "plugins", framework));
+        }
     }
 
     public void AddPluginsFromManifest(string manifest)
     {
-        LoadManifest(manifest, bundled: false);
+        LoadManifest(manifest, null);
     }
 
-    private void LoadManifest(string manifest, bool bundled)
+    private void LoadManifest(string manifest, string? bundledDirectory)
     {
         string[] paths;
         try
@@ -151,16 +163,16 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
         {
             try
             {
-                if (bundled)
+                if (bundledDirectory is not null)
                 {
                     if (Path.GetFileName(path) != path || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     {
                         throw new InvalidDataException($"Expected a bundled plugin filename: {path}");
                     }
 
-                    var file = Path.Combine(Path.GetDirectoryName(manifest)!, path);
+                    var file = Path.Combine(bundledDirectory, path);
                     {
-                        AddPluginsFromAssembly(AssemblyLoadContext.Default.LoadFromAssemblyPath(file));
+                        AddPluginsFromAssembly(new PluginLoadContext(file).LoadFromAssemblyPath(file));
                     }
                     continue;
                 }
