@@ -24,8 +24,7 @@ internal sealed record PathNode(
 /// </summary>
 public abstract class AssetReferencesGenerator : IIncrementalGenerator
 {
-    private static readonly Regex end_number_regex = new(@"([^\d]+)([\d]+)$", RegexOptions.Compiled);
-    // private static readonly Regex non_alphanumeric = new(@"[^\w]", RegexOptions.Compiled);
+    private static readonly Regex end_number_regex = new(@"^(.*[^0-9])([0-9]+)$", RegexOptions.Compiled);
 
     private static readonly char[] number_chars = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
@@ -182,7 +181,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
 
               // !! If files are randomly appearing following the Name_Directory
               // pattern and then disappearing, please report it. !!
-              
+
               // Using the following generators ({{generators.Length}}):
               {{string.Join("\n", generators.Select(x => $"// - {x.GetType().FullName}"))}}
 
@@ -239,7 +238,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
                 if (file.Generator.PermitsVariant(file.Path.RelativeOrFullPath))
                 {
                     var numberMatch = end_number_regex.Match(file.Name);
-                    if (numberMatch.Success)
+                    if (numberMatch.Success && int.TryParse(numberMatch.Groups[2].Value, out _))
                     {
                         var trimmedName = numberMatch.Groups[1].Value;
 
@@ -254,7 +253,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
                                     Path.ChangeExtension(file.Path.FullPath, null).TrimEnd(number_chars) + pathExt,
                                     Path.ChangeExtension(file.Path.RelativeOrFullPath, null).TrimEnd(number_chars) + pathExt
                                 ),
-                                Variants = GetVariantData(root.Files.Select(x => x.Name), trimmedName),
+                                Variants = GetVariantData(root.Files, file, trimmedName),
                             };
 
                             var uniqueVariantName = NameSanitizer.MakeUniqueIdentifier(
@@ -325,22 +324,21 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
         }
     }
 
-    private static VariantData GetVariantData(IEnumerable<string> fileNames, string assetName)
+    private static VariantData GetVariantData(IEnumerable<AssetFile> files, AssetFile source, string assetName)
     {
         var variantMin = int.MaxValue;
         var variantMax = 0;
 
-        foreach (var name in fileNames)
+        foreach (var file in files)
         {
-            if (!name.Contains(assetName))
+            if (file.Generator != source.Generator)
             {
                 continue;
             }
 
-            var numberResult = end_number_regex.Match(Path.GetFileNameWithoutExtension(name));
-            if (numberResult.Success)
+            var match = end_number_regex.Match(file.Name);
+            if (match.Success && match.Groups[1].Value == assetName && int.TryParse(match.Groups[2].Value, out var num))
             {
-                var num = int.Parse(numberResult.Groups[2].Value);
                 variantMin = Math.Min(variantMin, num);
                 variantMax = Math.Max(variantMax, num);
             }
