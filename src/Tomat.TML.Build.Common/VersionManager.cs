@@ -34,7 +34,7 @@ public static class VersionManager
         var cache = ReadCachedVersions(versionCacheDir);
         if (requestedVersion is null or "stable" or "preview")
         {
-            RefreshCache(ref cache, TimeSpan.FromDays(1), log, ResolveVersions);
+            RefreshCache(ref cache, TimeSpan.FromHours(1), log, ResolveVersions);
         }
 
         return cache;
@@ -91,7 +91,8 @@ public static class VersionManager
         }
 
         var retryFile = file + ".retry";
-        if (cooldown.HasValue && File.Exists(retryFile) && long.TryParse(File.ReadAllText(retryFile), out var ticks) && ticks > DateTime.UtcNow.Ticks)
+        var now = DateTime.UtcNow;
+        if (cooldown.HasValue && File.Exists(retryFile) && new FileInfo(retryFile).Length <= 64 && long.TryParse(File.ReadAllText(retryFile), out var ticks) && ticks > now.Ticks && ticks <= now.AddHours(1).Ticks)
         {
             if (cache.LastUpdated == DateTime.MinValue)
             {
@@ -131,7 +132,9 @@ public static class VersionManager
 
         static bool IsFresh(VersionCache value, TimeSpan? age)
         {
-            return age.HasValue && DateTime.Now - value.LastUpdated < age.Value;
+            var elapsed = DateTime.UtcNow - value.LastUpdated.ToUniversalTime();
+            var partial = value.StableVersion == ModLoaderVersion.Unknown || value.PreviewVersion == ModLoaderVersion.Unknown;
+            return age.HasValue && elapsed >= TimeSpan.Zero && elapsed < age.Value && (!partial || elapsed < TimeSpan.FromMinutes(5));
         }
     }
 
@@ -221,7 +224,7 @@ public static class VersionManager
         using var guard = CacheFiles.Acquire(path);
 
         var latest = ReadCachedVersions(cache.RootDirectory);
-        if (latest.LastUpdated > cache.LastUpdated)
+        if (latest.LastUpdated.ToUniversalTime() > cache.LastUpdated.ToUniversalTime())
         {
             cache = latest;
         }
@@ -265,12 +268,10 @@ public static class VersionManager
         {
             releases = gh.Repository.Release.GetAll("tModLoader", "tModLoader", options).GetAwaiter().GetResult();
         }
-        catch (ApiException ex) when (cache.LastUpdated == DateTime.MinValue && (int)ex.StatusCode is 403 or 429)
+        catch (ApiException ex) when ((int)ex.StatusCode is 403 or 429)
         {
-            // Need to account for instances where the API is inaccessible,
-            // probably primarily cold caches on shared IPs but also if someone
-            // is doing some weird local testing or if something goes wrong like
-            // before.
+            // A shared IP can stay rate limited across many restores, even
+            // after an initial successful lookup.
             using var client = new HttpClient();
             client.Timeout = TimeSpan.FromSeconds(20);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("tml-build");
@@ -279,7 +280,7 @@ public static class VersionManager
         }
 
         var recent = releases
-                    .Where(x => !x.Draft)
+                    .Where(x => !x.Draft && (!x.Prerelease || x.Name?.Contains("refs/heads/preview ") == true))
                     .OrderByDescending(x => x.PublishedAt)
                     .Select(x => (x.TagName, x.Prerelease, Url: x.Assets.FirstOrDefault(a => a.Name == "tModLoader.zip")?.BrowserDownloadUrl))
                     .Where(x => x.Url is not null);
@@ -334,7 +335,7 @@ public static class VersionManager
             }
         }
 
-        if (stable == ModLoaderVersion.Unknown || preview == ModLoaderVersion.Unknown)
+        if (recent.Count == 0)
         {
             throw new InvalidDataException("No usable stable or preview tModLoader.zip found in the latest releases");
         }
@@ -343,9 +344,9 @@ public static class VersionManager
         recent.AddRange(cache.GitHubReleases.Where(x => seen.Add(x.Version)));
         return cache with
         {
-            LastUpdated = DateTime.Now,
-            StableVersion = stable,
-            PreviewVersion = preview,
+            LastUpdated = DateTime.UtcNow,
+            StableVersion = stable == ModLoaderVersion.Unknown ? cache.StableVersion : stable,
+            PreviewVersion = preview == ModLoaderVersion.Unknown ? cache.PreviewVersion : preview,
             GitHubReleases = recent,
         };
     }
