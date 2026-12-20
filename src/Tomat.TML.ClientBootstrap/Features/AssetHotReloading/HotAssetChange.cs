@@ -10,7 +10,7 @@ internal readonly struct HotAssetChange(FileSystemEventArgs args)
 
     public string FullPath => args.FullPath;
 
-    public bool IsIgnored => IgnoreCompletely(AssetName) || (OldAssetName is { } old && IgnoreCompletely(old));
+    public bool IsIgnored => IgnoreCompletely(AssetName);
 
     private static string GetAssetName(string? name)
     {
