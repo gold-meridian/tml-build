@@ -189,7 +189,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
               // ReSharper disable InconsistentNaming
               internal static partial class AssetReferences
               {
-              {{GenerateTextFromPathNode(assemblyName, root, token)}}
+              {{GenerateTextFromPathNode(assemblyName, root, token, "AssetReferences")}}
               }
               """;
 
@@ -197,6 +197,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
             string assemblyName,
             PathNode root,
             CancellationToken token,
+            string nodeTypeName,
             int depth = 0,
             IReadOnlyList<string>? pathSegments = null,
             IReadOnlyList<string>? ancestors = null
@@ -211,14 +212,10 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
             var indent = new string(' ', depth * 4);
             var sb = new StringBuilder();
 
-            var nodeTypeName = depth == 0
-                ? "AssetReferences"
-                : NameSanitizer.MakeUniqueIdentifier(root.Name, pathSegments, usedNames, ancestors);
-
             if (depth != 0)
             {
                 sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
-                sb.AppendLine($"{indent}public static partial class {NameSanitizer.ToValidIdentifier(root.Name)}");
+                sb.AppendLine($"{indent}public static partial class {nodeTypeName}");
                 sb.AppendLine($"{indent}{{");
             }
 
@@ -311,6 +308,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
                         assemblyName,
                         node,
                         token,
+                        NameSanitizer.MakeUniqueIdentifier(node.Name, newPathSegments, usedNames, [nodeTypeName]),
                         depth + 1,
                         newPathSegments,
                         newAncestors

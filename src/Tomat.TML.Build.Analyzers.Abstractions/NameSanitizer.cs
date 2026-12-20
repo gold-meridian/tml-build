@@ -165,7 +165,7 @@ public static class NameSanitizer
         {
             return baseName;
         }
-        
+
         // First, try suffixing with ancestor tails.
         // base, base_parent, base_parent_grandparent
         var parentParts = new List<string>();
@@ -176,7 +176,7 @@ public static class NameSanitizer
             {
                 continue;
             }
-            
+
             parentParts.Add(part);
 
             var candidate = $"{baseName}_{string.Join("_", parentParts)}";
@@ -194,23 +194,17 @@ public static class NameSanitizer
 
         // If we somehow can't get away with suffixing ancestors, just add
         // numeric suffixes.
-        for (var i = 1; i <= 1000; i++)
+        for (var i = 1;; i++)
         {
-            var numericCandidate = $"{baseName}_{i}";
-
-            if (numericCandidate.Length > max_identifier_length)
-            {
-                numericCandidate = numericCandidate[..max_identifier_length];
-            }
+            var suffix = $"_{i}";
+            var length = Math.Min(baseName.Length, max_identifier_length - suffix.Length);
+            var numericCandidate = baseName[..length] + suffix;
 
             if (!NameAppearsInAncestors(numericCandidate, ancestors) && usedNames.Add(numericCandidate))
             {
                 return numericCandidate;
             }
         }
-
-        // Give up?!
-        return baseName;
     }
 
     private static bool NameAppearsInAncestors(string name, IReadOnlyList<string> ancestors)

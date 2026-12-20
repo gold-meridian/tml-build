@@ -19,7 +19,6 @@ namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 [Generator]
 public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
 {
-    private static readonly Regex non_alphanumeric = new(@"[^\w]", RegexOptions.Compiled);
     private static readonly Regex arg_remapping_regex = new(@"(?<={\^?)(\d+)(?=(?::[^\r\n]+?)?})", RegexOptions.Compiled);
 
     public sealed class LocalizationNode(string name)
@@ -117,11 +116,12 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
 
         var sb = new StringBuilder();
 
+        var rootNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in root.Children.Values)
         {
             token.ThrowIfCancellationRequested();
 
-            sb.Append(GenerateTextFromLocalizationNode(node, "", 1));
+            sb.Append(GenerateTextFromLocalizationNode(node, "", rootNames, 1, ancestors: ["LocalizationReferences"]));
         }
 
         return
@@ -144,7 +144,8 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
     private static string GenerateTextFromLocalizationNode(
         LocalizationNode node,
         string parentKey,
-        int depth = 0,
+        HashSet<string> siblingNames,
+        int depth,
         IReadOnlyList<string>? pathSegments = null,
         IReadOnlyList<string>? ancestors = null
     )
@@ -153,14 +154,21 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
 
         pathSegments ??= [];
         ancestors ??= [];
-        var usedNames = new HashSet<string>(StringComparer.Ordinal);
+        var usedNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "KEY",
+            "GetChildText",
+            "GetChildTextValue",
+        };
+        if (node.Value is not null)
+        {
+            usedNames.UnionWith(["ARG_COUNT", "GetText", "GetTextValue"]);
+        }
 
         var sb = new StringBuilder();
         var indent = new string(' ', depth * 4);
 
-        var nodeTypeName = depth == 0
-            ? "LocalizationReferences"
-            : NameSanitizer.MakeUniqueIdentifier(node.Name, pathSegments, usedNames, ancestors);
+        var nodeTypeName = NameSanitizer.MakeUniqueIdentifier(node.Name, pathSegments, siblingNames, ancestors.Concat(usedNames).ToArray());
 
         if (depth > 1)
         {
@@ -225,6 +233,7 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
                 GenerateTextFromLocalizationNode(
                     child,
                     ourKey,
+                    usedNames,
                     depth + 1,
                     newPathSegments,
                     newAncestors
