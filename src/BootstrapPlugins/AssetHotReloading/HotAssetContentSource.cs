@@ -51,7 +51,7 @@ internal sealed class HotAssetContentSource : ContentSource
         return File.OpenRead(Path.Combine(directory, fullAssetName));
     }
 
-#if NET10_0_OR_GREATER
+#if TERRARIA_1_4_5_OR_GREATER
     public override string? FileWatcherPath => null;
 
     public override void Refresh()

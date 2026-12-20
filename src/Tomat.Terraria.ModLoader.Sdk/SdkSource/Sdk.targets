@@ -104,7 +104,15 @@
                         CacheDir="$(TmlBuildCacheDir)"
                         AliasPropsFile="$(TmlBuildAliasPropsFile)">
             <Output TaskParameter="TargetsPath" PropertyName="_TmlRestoredTargets"/>
+            <Output TaskParameter="GameAssembly" PropertyName="_TmlRestoredGame"/>
+            <Output TaskParameter="GameVersion" PropertyName="_RestoredTerrariaVersion"/>
         </TmlRestoreTask>
+        <PropertyGroup Condition="'$(_TmlRestoredGame)' != ''">
+            <_RestoredVersionFile>$(_TerrariaVersionPrefix).$([MSBuild]::StableStringHash('$(_TmlRestoredGame)')).txt</_RestoredVersionFile>
+            <_RestoredGameStamp>$([System.IO.File]::GetLastWriteTimeUtc('$(_TmlRestoredGame)').Ticks)</_RestoredGameStamp>
+        </PropertyGroup>
+        <WriteLinesToFile Condition="'$(_RestoredVersionFile)' != ''" File="$(_RestoredVersionFile)"
+                          Lines="$(_RestoredTerrariaVersion)|$(_RestoredGameStamp)" Overwrite="true" WriteOnlyWhenDifferent="true"/>
     </Target>
 
     <Target Name="SelectRestoredTmlFramework" BeforeTargets="_GetRestoreTargetFrameworksOutput"
@@ -119,6 +127,8 @@
     </Target>
 
     <Import Project="$(_TmlTargetsPath)" Condition="Exists('$(_TmlTargetsPath)')"/>
+
+    <Import Project="TerrariaVersion.targets"/>
 
     <Target Name="CheckTmlInstallation" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(_TmlTargetsPath)') AND '$(DesignTimeBuild)' != 'true'">
         <Error Condition="'$(TmlVersion)' == 'steam'" Text="Steam tModLoader was not found.  Install it and run `dotnet restore`."/>

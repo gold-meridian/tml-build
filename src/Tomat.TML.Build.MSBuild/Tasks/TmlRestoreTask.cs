@@ -1,5 +1,7 @@
-﻿using Microsoft.Build.Framework;
+﻿using System.IO;
+using Microsoft.Build.Framework;
 using Tomat.TML.Build.Common;
+using Tomat.TML.Build.Common.Utilities;
 
 namespace Tomat.TML.Build.MSBuild.Tasks;
 
@@ -17,6 +19,12 @@ public sealed class TmlRestoreTask : BaseTask
     [Output]
     public string? TargetsPath { get; private set; }
 
+    [Output]
+    public string? GameAssembly { get; private set; }
+
+    [Output]
+    public string? GameVersion { get; private set; }
+
     protected override bool Run()
     {
         Log.LogMessage(MessageImportance.Normal, "TmlRestoreTask: resolving tML version '{0}'", TmlVersion);
@@ -31,6 +39,13 @@ public sealed class TmlRestoreTask : BaseTask
             "dev" => cache.GetLocalTargetsPath(cache.DevPath),
             _ => cache.GetTargetsPath(resolved),
         };
+
+        if (TargetsPath is not null)
+        {
+            GameAssembly = Path.Combine(Path.GetDirectoryName(TargetsPath)!, "tModLoader.dll");
+            GameVersion = LocalBuildRevision.GetTerrariaVersion(GameAssembly);
+        }
+
         return true;
     }
 }

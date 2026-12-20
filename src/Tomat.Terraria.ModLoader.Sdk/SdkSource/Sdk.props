@@ -38,6 +38,8 @@
     <ItemGroup>
         <!-- Properties that our source generators need to see. -->
         <CompilerVisibleProperty Include="TmlBuildUseDefaultModImpl"/>
+        <CompilerVisibleProperty Include="TerrariaVersion"/>
+        <CompilerVisibleProperty Include="TmlVersionResolved"/>
     </ItemGroup>
 
     <!-- Import alias props if they exist from a prior restore.  Absent on very

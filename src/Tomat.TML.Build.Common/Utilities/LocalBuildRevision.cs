@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Text.RegularExpressions;
 using Tomat.TML.Build.Common.Shared;
 
 namespace Tomat.TML.Build.Common.Utilities;
@@ -33,7 +34,7 @@ public sealed record LocalBuildRevision(
 
         try
         {
-            var versionData = GetAssemblyInformationalVersionData(tmlDllPath);
+            var versionData = GetAssemblyInformationalVersionData(tmlDllPath, out _);
             if (versionData is null)
             {
                 log.Warn($"Missing assembly informational version in '{tmlDllPath}'");
@@ -65,14 +66,31 @@ public sealed record LocalBuildRevision(
         }
     }
 
-    private static string? GetAssemblyInformationalVersionData(string dllPath)
+    internal static string GetTerrariaVersion(string dllPath)
+    {
+        // Parse out from tML-specific format, also support more than 4
+        // components because vanilla has used that before, but I don't think
+        // it's ever actually supported by tMod.
+        var info = GetAssemblyInformationalVersionData(dllPath, out var identity);
+        var version = info?.Split('+')[0];
+        return version is not null && Regex.IsMatch(version, @"^[0-9]+(?:\.[0-9]+)+\z")
+            ? version
+            : identity.ToString();
+    }
+
+    private static string? GetAssemblyInformationalVersionData(string dllPath, out Version identity)
     {
         using var stream = File.OpenRead(dllPath);
         using var peReader = new PEReader(stream);
 
         var mdReader = peReader.GetMetadataReader();
 
-        foreach (var handle in mdReader.GetAssemblyDefinition().GetCustomAttributes())
+        var assembly = mdReader.GetAssemblyDefinition();
+        {
+            identity = assembly.Version;
+        }
+
+        foreach (var handle in assembly.GetCustomAttributes())
         {
             var attr = mdReader.GetCustomAttribute(handle);
 
