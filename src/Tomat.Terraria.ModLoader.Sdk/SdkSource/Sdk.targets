@@ -161,10 +161,10 @@
      emits a type also included by MonoMod.Utils. -->
     <Target Name="RemoveIgnoresAccessChecksToAttributeCs" AfterTargets="PublicizeAssemblies">
         <ItemGroup>
-            <FilesToRemove Include="@(Compile)" Condition="'%(Filename)' == 'IgnoresAccessChecksToAttribute'"/>
+            <_MonoModUtils Include="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'MonoMod.Utils'"/>
         </ItemGroup>
         <ItemGroup>
-            <Compile Remove="@(FilesToRemove)"/>
+            <Compile Remove="@(Compile)" Condition="'@(_MonoModUtils)' != '' AND '%(Compile.NuGetPackageId)' == 'Krafs.Publicizer' AND '%(Compile.Filename)' == 'IgnoresAccessChecksToAttribute'"/>
         </ItemGroup>
     </Target>
 
