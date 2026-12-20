@@ -38,6 +38,8 @@ public sealed class PackageModTask : BaseTask
     [Required]
     public string TmlVersion { get; set; } = string.Empty;
 
+    public string CacheDir { get; set; } = VersionManager.DefaultCacheDir;
+
     public string? TmlVersionResolved { get; set; }
 
     public string TmodOutputPath { get; set; } = string.Empty;
@@ -50,11 +52,15 @@ public sealed class PackageModTask : BaseTask
 
     protected override bool Run()
     {
-        var cache = VersionManager.ReadCachedVersions(VersionManager.DefaultCacheDir);
+        var cache = VersionManager.ReadCachedVersions(CacheDir);
 
         if (string.IsNullOrEmpty(TmodOutputPath))
         {
             TmodOutputPath = SavePathLocator.FindSavePath(cache, TmlVersion, AssemblyName, Log);
+            if (Log.HasLoggedErrors)
+            {
+                return false;
+            }
         }
 
         TmodOutputPath = Path.GetFullPath(Path.Combine(ProjectDirectory, TmodOutputPath));

@@ -195,6 +195,7 @@
                         ProjectDirectory="$(MSBuildProjectDirectory)"
                         OutputPath="$(OutputPath)"
                         AssemblyName="$(AssemblyName)"
+                        CacheDir="$(TmlBuildCacheDir)"
                         TmlVersion="$(TmlVersion)"
                         TmlVersionResolved="$(TmlVersionResolved)"
                         TmodOutputPath="$(TmodOutputPath)"
