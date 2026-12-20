@@ -27,6 +27,7 @@ public sealed class TomatEnvironmentModListPlugin : LaunchPlugin
         IconProvider: () => null
     );
 
+    private static IReadOnlyList<LaunchPluginMetadata> loadedPlugins = [];
     private static readonly List<LaunchPluginMetadata> mods = [];
 
     private static readonly Dictionary<string, LocalMod> local_mod_map = [];
@@ -39,7 +40,7 @@ public sealed class TomatEnvironmentModListPlugin : LaunchPlugin
 
         mods.Add(MakeTmlMetadata(in ctx));
         mods.Add(MakeTmlBuildMetadata(in ctx));
-        mods.AddRange(plugins.Select(x => x.Metadata));
+        loadedPlugins = ctx.PluginMetadata;
 
         return;
 
@@ -245,7 +246,7 @@ public sealed class TomatEnvironmentModListPlugin : LaunchPlugin
 
     private static List<UIModItem> InsertOurMods(List<UIModItem> modItems)
     {
-        foreach (var mod in mods)
+        foreach (var mod in mods.Concat(loadedPlugins))
         {
             modItems.Insert(0, MakeModItem(in mod));
         }
@@ -277,19 +278,23 @@ public sealed class TomatEnvironmentModListPlugin : LaunchPlugin
         };
 
         var file = new TmodFile($"tml-build://{meta.UniqueId}.tmod", meta.UniqueId, version);
+        try
         {
-            if (meta.IconProvider() is { } iconStream)
+            using var iconStream = meta.IconProvider?.Invoke();
+            if (iconStream is not null)
             {
-                using (var ms = new MemoryStream())
-                {
-                    iconStream.CopyTo(ms);
-                    AddCachedFile(file, "icon.png", ms.ToArray());
-                }
-
-                AddCachedFile(file, "Info", properties.ToBytes());
-                AddCachedFile(file, "description.txt", Encoding.UTF8.GetBytes(meta.Description));
+                using var ms = new MemoryStream();
+                iconStream.CopyTo(ms);
+                AddCachedFile(file, "icon.png", ms.ToArray());
             }
         }
+        catch (Exception e)
+        {
+            LaunchWrapper.Logger.Warn($"Bootstrap plugin '{meta.UniqueId}' failed to provide its icon", e);
+        }
+
+        AddCachedFile(file, "Info", properties.ToBytes());
+        AddCachedFile(file, "description.txt", Encoding.UTF8.GetBytes(meta.Description));
         file.fileTable = file.files.Values.ToArray();
 
         return new LocalMod(ModLocation.Local, file, properties);

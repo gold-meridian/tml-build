@@ -11,7 +11,7 @@ public readonly record struct LaunchPluginMetadata(
     string Version,
     string Authors,
     string Description,
-    Func<Stream?> IconProvider
+    Func<Stream?>? IconProvider = null
 );
 
 /// <summary>
@@ -26,7 +26,7 @@ public abstract class LaunchPlugin
     ///     launched.
     /// </summary>
     /// <param name="ctx">The launch context.</param>
-    /// <param name="plugins">All plugins being loaded.</param>
+    /// <param name="plugins">A snapshot of the plugins being loaded.</param>
     public virtual void Load(LaunchContext ctx, List<LaunchPlugin> plugins) { }
 
     /// <summary>
@@ -41,7 +41,7 @@ public abstract class LaunchPlugin
     ///     Ran at the start of <see cref="Main.LoadContent" />.
     /// </summary>
     /// <remarks>
-    ///     Patches may or may not have finished applying by now.
+    ///     All enabled plugins have finished applying patches by this point.
     /// </remarks>
     /// <param name="ctx">The launch context.</param>
     public virtual void LoadContent(LaunchContext ctx) { }

@@ -18,8 +18,6 @@ namespace Tomat.TML.ClientBootstrap;
 
 internal static class LaunchWrapper
 {
-    private static Task? hookTask;
-
     private static readonly HookManager logging_hooks = new();
     private static readonly HookManager startup_hooks = new();
     public static ILog Logger { get; } = LogManager.GetLogger("Tomat.TML.ClientBootstrap");
@@ -27,7 +25,7 @@ internal static class LaunchWrapper
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void PatchAndRun(LaunchContext ctx)
     {
-        var args = (List<string>)["-console", ..ctx.GameLaunchArguments];
+        var args = (List<string>)["-console", .. ctx.GameLaunchArguments];
         if (ctx.LaunchMode is LaunchMode.Server)
         {
             args.Add("-server");
@@ -43,109 +41,50 @@ internal static class LaunchWrapper
         Logger.Info($"Mode: {ctx.LaunchMode}, mod name: {ctx.RequestedModName ?? "<null>"}");
         Logger.Info("Please be aware any issues encountered with tModLoader may be a resulted of these modifications.");
 
-        Logger.Info("Initializing plugins...");
-        var pluginRepo = new PluginRepository();
-        {
-            // pluginRepo.AddPluginsFromAssembly(typeof(Program).Assembly);
-            pluginRepo.AddPlugin(new Lolxd87SplashSkipPlugin());
-            pluginRepo.AddPlugin(new PpebNetCoreDbgPlugin());
-            pluginRepo.AddPlugin(new TomatAssetHotReloadingPlugin());
-            pluginRepo.AddPlugin(new TomatEnableModPlugin());
-            pluginRepo.AddPlugin(new TomatEnvironmentModListPlugin());
-        }
-        Logger.Info("Initialized plugins!");
-
-        var plugins = new List<LaunchPlugin>();
-        foreach (var feature in ctx.RequestedFeatures)
-        {
-            Logger.Info($"Processing requested feature: {feature}");
-
-            if (pluginRepo.TryGetPlugin(feature, out var plugin))
+        var plugins = new PluginRepository(
+            (message, exception) =>
             {
-                Logger.Info($"    Found plugin of same name: {plugin.Metadata.UniqueId}");
-                plugins.Add(plugin);
-            }
-            else
-            {
-                // TODO: Consider an error?  This probably shouldn't prevent a
-                //       game launch.
-                Logger.Warn($"    Could not found matching plugin with same name: {feature}");
-            }
-        }
-
-        Logger.Info("Finished resolving plugins!");
-
-        Logger.Info("Running plugin on-loads...");
-
-        foreach (var plugin in plugins)
-        {
-            plugin.Load(ctx, plugins);
-        }
-
-        Logger.Info("Finished running plugin on-loads!");
-
-        hookTask = Task.Run(
-            () =>
-            {
-                var times = new Dictionary<string, Stopwatch>();
-                var totalTime = Stopwatch.StartNew();
-
-                Logger.Info("Patching early-load wait...");
-
-                startup_hooks.Add(
-                    typeof(Main).GetMethod("LoadContent", BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!,
-                    (Action<Main> orig, Main self) =>
-                    {
-                        Logger.Info("Running plugin on-LoadContent hooks...");
-
-                        foreach (var plugin in plugins)
-                        {
-                            plugin.LoadContent(ctx);
-                        }
-
-                        Logger.Info("Finished running plugin on-LoadContent hooks...");
-
-                        if (hookTask is null)
-                        {
-                            Logger.Error("LoadContent: Failed to await for hooks to finish applying, hookTask is null?");
-                            throw new InvalidOperationException("Build wrapper failed to apply hooks? No task found.");
-                        }
-
-                        if (!hookTask.IsCompleted)
-                        {
-                            Logger.Info("LoadContent: Reached loading point before hooks finished, waiting for completion...");
-                            hookTask.ConfigureAwait(false).GetAwaiter().GetResult();
-                        }
-
-                        orig(self);
-                    }
-                );
-
-                startup_hooks.Apply(inParallel: false);
-
-                Logger.Info("Finished patching game!");
-
-                foreach (var feature in plugins)
+                if (exception is null)
                 {
-                    times[feature.Metadata.UniqueId] = Stopwatch.StartNew();
-                    {
-                        feature.ApplyPatches(ctx);
-                    }
-                    times[feature.Metadata.UniqueId].Stop();
+                    Logger.Warn(message);
                 }
-
-                ctx.Hooks.Apply(inParallel: true);
-
-                totalTime.Stop();
-
-                Logger.Info($"Total patch time: {totalTime.Elapsed:g}");
-                Logger.Info("Per-feature patch queue time (not patch applications):");
-                foreach (var feature in plugins)
+                else
                 {
-                    Logger.Info($"    {feature.Metadata.UniqueId}: {times[feature.Metadata.UniqueId].Elapsed:g}");
+                    Console.Error.WriteLine(message);
+                    Logger.Error(message, exception);
                 }
             }
         );
+
+        plugins.AddPlugin(new Lolxd87SplashSkipPlugin());
+        plugins.AddPlugin(new PpebNetCoreDbgPlugin());
+        plugins.AddPlugin(new TomatAssetHotReloadingPlugin());
+        plugins.AddPlugin(new TomatEnableModPlugin());
+        plugins.AddPlugin(new TomatEnvironmentModListPlugin());
+
+        plugins.Load(ctx);
+
+        var patches = Task.Run(
+            () =>
+            {
+                var time = Stopwatch.StartNew();
+                {
+                    plugins.ApplyPatches();
+                }
+                Logger.Info($"Total patch time: {time.Elapsed:g}");
+            }
+        );
+
+        startup_hooks.Add(
+            typeof(Main).GetMethod("LoadContent", BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!,
+            (Action<Main> orig, Main self) =>
+            {
+                patches.GetAwaiter().GetResult();
+                plugins.LoadContent();
+                orig(self);
+            }
+        );
+        startup_hooks.Apply(inParallel: false);
 
         if (typeof(ModLoader).Assembly.EntryPoint is not { } entryPoint)
         {

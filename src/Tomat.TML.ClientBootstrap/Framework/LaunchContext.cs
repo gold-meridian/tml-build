@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Collections.Generic;
+using System.Reflection;
 
 namespace Tomat.TML.ClientBootstrap.Framework;
 
@@ -50,4 +51,7 @@ public readonly record struct LaunchContext(
     ArgumentRepository PluginArguments,
     Assembly GameAssembly,
     HookManager Hooks
-);
+)
+{
+    public IReadOnlyList<LaunchPluginMetadata> PluginMetadata { get; init; } = [];
+}

@@ -7,11 +7,15 @@ using System.Reflection;
 
 namespace Tomat.TML.ClientBootstrap.Framework;
 
-public sealed class PluginRepository(Action<string, Exception?> report)
+public sealed class PluginRepository(Action<string, Exception?> report) : IDisposable
 {
     private sealed record Registration(LaunchPlugin Plugin, LaunchPluginMetadata Metadata);
 
+    private sealed record ActivePlugin(Registration Registration, LaunchContext Context);
+
     private readonly Dictionary<string, Registration> plugins = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<ActivePlugin> active = [];
+    private readonly List<LaunchPluginMetadata> metadata = [];
 
     public PluginRepository() : this((message, error) => Console.Error.WriteLine($"{message} {error}")) { }
 
@@ -90,8 +94,85 @@ public sealed class PluginRepository(Action<string, Exception?> report)
         AddPluginsFromAssembly(Assembly.GetCallingAssembly());
     }
 
+    public void Load(LaunchContext context)
+    {
+        var view = metadata.AsReadOnly();
+        foreach (var id in context.RequestedFeatures.Select(id => id.Trim()).Where(id => id.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!plugins.TryGetValue(id, out var registration))
+            {
+                report($"Unknown bootstrap feature '{id}'; check its ID and plugin reference?", null);
+                continue;
+            }
+
+            metadata.Add(registration.Metadata);
+            active.Add(new ActivePlugin(registration, context with { Hooks = new HookManager(), PluginMetadata = view }));
+        }
+
+        Run("Load", (plugin, ctx) => plugin.Load(ctx, [.. active.Select(x => x.Registration.Plugin)]));
+    }
+
+    public void ApplyPatches()
+    {
+        Run(
+            "ApplyPatches",
+            (plugin, ctx) =>
+            {
+                plugin.ApplyPatches(ctx);
+                ctx.Hooks.Apply(inParallel: true);
+            }
+        );
+    }
+
+    public void LoadContent()
+    {
+        Run("LoadContent", (plugin, ctx) => plugin.LoadContent(ctx));
+    }
+
+    private void Run(string stage, Action<LaunchPlugin, LaunchContext> callback)
+    {
+        foreach (var item in active.ToArray())
+        {
+            try
+            {
+                callback(item.Registration.Plugin, item.Context);
+            }
+            catch (Exception e)
+            {
+                Failure(item.Registration.Metadata.UniqueId, stage, e);
+                Disable(item);
+            }
+        }
+    }
+
     private void Failure(string name, string stage, Exception e)
     {
         report($"Bootstrap plugin '{name}' failed during {stage}: {e.GetBaseException().Message}", e);
+    }
+
+    private void Disable(ActivePlugin item)
+    {
+        var index = active.FindIndex(x => ReferenceEquals(x, item));
+        {
+            active.RemoveAt(index);
+            metadata.RemoveAt(index);
+        }
+
+        try
+        {
+            item.Context.Hooks.Dispose();
+        }
+        catch (Exception e)
+        {
+            report($"Could not remove all hooks for '{item.Registration.Metadata.UniqueId}', please restart without this plugin.", e);
+        }
+    }
+
+    public void Dispose()
+    {
+        while (active.Count > 0)
+        {
+            Disable(active[^1]);
+        }
     }
 }
