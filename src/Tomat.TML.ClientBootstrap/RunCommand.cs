@@ -31,22 +31,26 @@ public sealed class RunCommand : ICommand
 
     [CommandOption("sdk-natives-directory", Description = "Absolute path to the directory containing the SDK's native binaries")]
     public required string NativesDirectory { get; init; }
-    
+
     [CommandOption("tml-build-version", Description = "The SDK version")]
     public required string TmlBuildVersion { get; init; }
-    
+
     [CommandOption("tml-version", Description = "The possibly aliased tML version")]
     public required string TmlVersion { get; init; }
-    
+
     [CommandOption("tml-version-resolved", Description = "The resolved numeric version")]
     public required string TmlVersionResolved { get; init; }
 
     [CommandOption("features", Description = "Semicolon-delimited list of feature patches")]
     public required string Features { get; init; }
 
+    [CommandOption("plugin-manifest", Description = "Path to the SDK-generated list of bootstrap plugin assemblies")]
+    public string? PluginManifest { get; init; }
+
     async ValueTask ICommand.ExecuteAsync(IConsole console)
     {
         var enabledFeatures = Features.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var manifest = PluginManifest is null ? null : Path.GetFullPath(PluginManifest);
 
         // Remove the sentinel '.' used to avoid issues with trailing
         // backslashes.  Generally the path will end with a '\', so the
@@ -76,7 +80,7 @@ public sealed class RunCommand : ICommand
 
         {
             Environment.CurrentDirectory = tmlDir;
-            
+
             // This needs to be set because log4net uses
             // AppContext.CurrentDirectory to resolve where to write files by
             // default (#10).
@@ -102,7 +106,10 @@ public sealed class RunCommand : ICommand
             new ArgumentRepository(Program.PrefixedArguments),
             tmod,
             new HookManager()
-        );
+        )
+        {
+            PluginManifest = manifest,
+        };
 
         LaunchWrapper.PatchAndRun(ctx);
     }

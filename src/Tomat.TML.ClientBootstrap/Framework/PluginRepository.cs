@@ -4,11 +4,41 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Loader;
 
 namespace Tomat.TML.ClientBootstrap.Framework;
 
 public sealed class PluginRepository(Action<string, Exception?> report) : IDisposable
 {
+    private sealed class PluginLoadContext(string path) : AssemblyLoadContext(Path.GetFileName(path))
+    {
+        public Assembly LoadPlugin(string file)
+        {
+            using var stream = File.OpenRead(file);
+            return LoadFromStream(stream);
+        }
+
+        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            var name = assemblyName.Name;
+            if (name == typeof(LaunchPlugin).Assembly.GetName().Name)
+            {
+                return typeof(LaunchPlugin).Assembly;
+            }
+
+            if (string.IsNullOrEmpty(name)
+             || Path.GetFileName(name) != name
+             || name is "tModLoader" or "FNA" or "ReLogic" or "log4net"
+             || name.StartsWith("MonoMod.", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var sibling = Path.Combine(Path.GetDirectoryName(path)!, name + ".dll");
+            return File.Exists(sibling) ? LoadPlugin(sibling) : null;
+        }
+    }
+
     private sealed record Registration(LaunchPlugin Plugin, LaunchPluginMetadata Metadata);
 
     private sealed record ActivePlugin(Registration Registration, LaunchContext Context);
@@ -92,6 +122,40 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
     public void AddPluginsFromThisAssembly()
     {
         AddPluginsFromAssembly(Assembly.GetCallingAssembly());
+    }
+
+    public void AddPluginsFromManifest(string manifest)
+    {
+        string[] paths;
+        try
+        {
+            paths = File.ReadAllLines(manifest);
+        }
+        catch (Exception e)
+        {
+            Failure(manifest, "reading plugin manifest (rebuild the mod)", e);
+            return;
+        }
+
+        foreach (var path in paths.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal))
+        {
+            try
+            {
+                if (!Path.IsPathFullyQualified(path) || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("Expected the absolute path to a plugin DLL");
+                }
+
+                var assembly = new PluginLoadContext(path).LoadPlugin(path);
+                {
+                    AddPluginsFromAssembly(assembly);
+                }
+            }
+            catch (Exception e)
+            {
+                Failure(path, "loading plugin assembly (check target framework and dependencies)", e);
+            }
+        }
     }
 
     public void Load(LaunchContext context)

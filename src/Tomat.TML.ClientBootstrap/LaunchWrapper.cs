@@ -62,6 +62,18 @@ internal static class LaunchWrapper
         plugins.AddPlugin(new TomatEnableModPlugin());
         plugins.AddPlugin(new TomatEnvironmentModListPlugin());
 
+        if (ctx.PluginManifest is not null)
+        {
+            if (Environment.GetEnvironmentVariable("TML_BUILD_DISABLE_BOOTSTRAP_PLUGINS") == "1")
+            {
+                Logger.Warn("Skipping external plugins because TML_BUILD_DISABLE_BOOTSTRAP_PLUGINS is set.");
+            }
+            else
+            {
+                plugins.AddPluginsFromManifest(ctx.PluginManifest);
+            }
+        }
+
         plugins.Load(ctx);
 
         var patches = Task.Run(

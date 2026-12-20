@@ -53,5 +53,7 @@ public readonly record struct LaunchContext(
     HookManager Hooks
 )
 {
+    public string? PluginManifest { get; init; }
+
     public IReadOnlyList<LaunchPluginMetadata> PluginMetadata { get; init; } = [];
 }

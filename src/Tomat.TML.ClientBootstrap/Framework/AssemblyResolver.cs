@@ -202,9 +202,9 @@ public sealed class AssemblyResolver
             library.Serviceable
         );
         resolver.TryResolveAssemblyPaths(wrapper, assemblies);
-        return assemblies.Count != 0
-            ? AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblies.First(x => string.Equals(Path.GetFileNameWithoutExtension(x), assemblyName.Name, StringComparison.OrdinalIgnoreCase)))
-            : null;
+
+        var path = assemblies.FirstOrDefault(x => string.Equals(Path.GetFileNameWithoutExtension(x), assemblyName.Name, StringComparison.OrdinalIgnoreCase));
+        return path is null ? null : AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
     }
 
     public IEnumerable<string> GetNativeFiles()
@@ -217,7 +217,7 @@ public sealed class AssemblyResolver
             }
         }
     }
-    
+
     public IEnumerable<string> GetNativeFiles(string path)
     {
         foreach (var runtimeLibrary in dependencyContext.RuntimeLibraries)
@@ -228,10 +228,10 @@ public sealed class AssemblyResolver
             {
                 paths.Add(Path.Combine(path, runtimeLibrary.Path));
             }
-            
+
             paths.Add(Path.Combine(path, runtimeLibrary.Name));
             paths.Add(Path.Combine(path, runtimeLibrary.Name, runtimeLibrary.Version));
-            
+
             foreach (var nativeLibrary in runtimeLibrary.NativeLibraryGroups)
             {
                 if (!ProcessIdentifier.Compatible(nativeLibrary.Runtime))
@@ -247,7 +247,7 @@ public sealed class AssemblyResolver
                         {
                             fullNativePath = TryToCorrectCasingIGuess(fullNativePath);
                         }
-                        
+
                         if (File.Exists(fullNativePath))
                         {
                             yield return fullNativePath;
