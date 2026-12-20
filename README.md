@@ -8,7 +8,7 @@ It reimplements the entire build toolchain, allowing for strong control over how
 
 ## features
 
-> See: [FEATURES.md](FEATURES.md).
+See the [feature guide](FEATURES.md) or [write an asset generator or bootstrap plugin](EXTENSIONS.md).
 
 ---
 
@@ -36,11 +36,21 @@ There are a lot, but here's a quick rundown (unchecked items are not yet impleme
 
 ## how do I use this?
 
-It's a one-line change in your `.csproj`:
+Change your project file to reference our SDK:
 
 ```diff
 -<Project Sdk="Microsoft.NET.Sdk">
-+<Project Sdk="Tomat.Terraria.ModLoader.Sdk/2.1.3">
++<Project Sdk="Tomat.Terraria.ModLoader.Sdk">
+```
+
+And pin the SDK version in `global.json` file in your project's root:
+
+```json
+{
+  "msbuild-sdks": {
+    "Tomat.Terraria.ModLoader.Sdk": "2.1.3"
+  }
+}
 ```
 
 It's that simple; base configuration uses sane defaults that replicate tML.

@@ -130,11 +130,14 @@ public interface IAssetGenerator
 
 public abstract class AssetGenerator : IAssetGenerator
 {
+    public virtual IReadOnlyList<string> ReservedMemberNames => ["KEY", "Asset", "lazy"];
+
     public abstract bool Eligible(AssetPath path);
 
-    public virtual bool PermitsVariant(string path) => false;
-
-    public virtual IReadOnlyList<string> ReservedMemberNames => ["KEY", "Asset", "lazy"];
+    public virtual bool PermitsVariant(string path)
+    {
+        return false;
+    }
 
     public abstract string GenerateCode(string assemblyName, AssetFile asset, string indent);
 }
