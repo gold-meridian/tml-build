@@ -44,12 +44,12 @@ internal static class Platform
         var envKey = Environment.GetEnvironmentVariable(tml_build_env_var_prefix + gameName);
         if (!string.IsNullOrEmpty(envKey) && Directory.Exists(envKey))
         {
-            return envKey;
+            return VersionCache.FindInstallation(Path.GetFullPath(envKey));
         }
 
         try
         {
-            return GetSteamGamePaths(gameName).FirstOrDefault(Directory.Exists);
+            return GetSteamGamePaths(gameName).Select(VersionCache.FindInstallation).FirstOrDefault(x => x is not null);
         }
         catch
         {

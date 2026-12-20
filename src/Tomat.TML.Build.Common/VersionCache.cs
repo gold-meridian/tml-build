@@ -87,17 +87,8 @@ public readonly record struct VersionCache(
     /// </summary>
     public string? GetLocalTargetsPath(string? localPath)
     {
-        if (localPath is null)
-        {
-            return null;
-        }
-
-        var candidates = new[]
-        {
-            Path.Combine(localPath, "tMLMod.targets"),
-            Path.Combine(localPath, "Build", "tMLMod.targets"),
-        };
-        return candidates.FirstOrDefault(File.Exists);
+        var directory = localPath is null ? null : FindInstallation(localPath);
+        return directory is null ? null : Path.Combine(directory, "tMLMod.targets");
     }
 
     internal string DownloadUrl(ModLoaderVersion version)
@@ -222,7 +213,7 @@ public readonly record struct VersionCache(
         }
     }
 
-    private static string? FindInstallation(string root)
+    internal static string? FindInstallation(string root)
     {
         if (HasFiles(root))
         {

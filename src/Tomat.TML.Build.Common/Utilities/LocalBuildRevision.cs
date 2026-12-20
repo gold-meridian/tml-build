@@ -31,15 +31,15 @@ public sealed record LocalBuildRevision(
     {
         revision = null;
 
-        var versionData = GetAssemblyInformationalVersionData(tmlDllPath);
-        if (versionData is null)
-        {
-            log.Error("Failed to get assembly informational version data from the tModLoader assembly");
-            return false;
-        }
-
         try
         {
+            var versionData = GetAssemblyInformationalVersionData(tmlDllPath);
+            if (versionData is null)
+            {
+                log.Warn($"Missing assembly informational version in '{tmlDllPath}'");
+                return false;
+            }
+
             var parts = versionData[(versionData.IndexOf('+') + 1)..].Split('|');
             var tmlVersion = new Version(parts[0]);
             var stableVersion = new Version(parts[1]);
@@ -60,7 +60,7 @@ public sealed record LocalBuildRevision(
         }
         catch (Exception e)
         {
-            log.Error($"Failed to parse assembly informational version data: {e}");
+            log.Warn($"Could not read tModLoader version from '{tmlDllPath}': {e.Message}");
             return false;
         }
     }
