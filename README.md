@@ -84,7 +84,9 @@ Initial setups and resolution of new versions will always require this due to li
 
 ## 1.4.5 support
 
-The project officially supports local 1.4.5 development builds. Use `<TmlVersion>dev</TmlVersion>` and manually set the target framework with `<TargetFramework>net10.0</TargetFramework>`.
+Use `<TmlVersion>dev</TmlVersion>` to reference a locally-built developer installation or use `<TmlVersion>steam</TmlVersion>` if you have the Steam beta enabled.
+
+Please note that the target framework has changed in 1.4.5+. Leave `TargetFramework` unset to use the framework automatically or explicitly set it to `<TargetFramework>net10.0</TargetFramework>`.
 
 ## license
 

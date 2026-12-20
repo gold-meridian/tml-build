@@ -14,6 +14,9 @@ public sealed class TmlRestoreTask : BaseTask
     [Required]
     public required string AliasPropsFile { get; set; }
 
+    [Output]
+    public string? TargetsPath { get; private set; }
+
     protected override bool Run()
     {
         Log.LogMessage(MessageImportance.Normal, "TmlRestoreTask: resolving tML version '{0}'", TmlVersion);
@@ -21,9 +24,13 @@ public sealed class TmlRestoreTask : BaseTask
         var log = new Logger(Log);
         var version = TmlVersion.ToLowerInvariant();
         var cache = VersionManager.ReadOrCreateVersionCache(CacheDir, version, log);
+        var resolved = VersionManager.EnsureVersionReadyAsync(log, cache, version, AliasPropsFile).GetAwaiter().GetResult();
+        TargetsPath = version switch
         {
-            VersionManager.EnsureVersionReadyAsync(log, cache, version, AliasPropsFile).GetAwaiter().GetResult();
-        }
+            "steam" => cache.GetLocalTargetsPath(cache.SteamPath),
+            "dev" => cache.GetLocalTargetsPath(cache.DevPath),
+            _ => cache.GetTargetsPath(resolved),
+        };
         return true;
     }
 }
