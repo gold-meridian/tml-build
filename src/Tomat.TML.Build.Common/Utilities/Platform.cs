@@ -31,7 +31,7 @@ internal static class Platform
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "tml-build");
         }
 
-        if (Environment.GetEnvironmentVariable("XDG_DATA_HOME") is not { } dataHome)
+        if (Environment.GetEnvironmentVariable("XDG_DATA_HOME") is not { Length: > 0 } dataHome)
         {
             dataHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
         }
