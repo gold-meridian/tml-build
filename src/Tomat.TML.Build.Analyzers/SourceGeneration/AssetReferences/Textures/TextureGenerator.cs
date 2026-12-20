@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Text;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
@@ -20,7 +21,9 @@ internal sealed class TextureGenerator : IAssetGenerator
     {
         var sb = new StringBuilder();
 
-        sb.AppendLine($"{indent}public const string KEY = \"{assemblyName}/{Path.ChangeExtension(asset.Path.RelativeOrFullPath.Replace('\\', '/'), null)}\";");
+        var assetPath = Path.ChangeExtension(asset.Path.RelativeOrFullPath.Replace('\\', '/'), null);
+        var key = SymbolDisplay.FormatLiteral($"{assemblyName}/{assetPath}", true);
+        sb.AppendLine($"{indent}public const string KEY = {key};");
         sb.AppendLine();
         sb.AppendLine($"{indent}public static ReLogic.Content.Asset<Microsoft.Xna.Framework.Graphics.Texture2D> Asset => lazy.Value;");
         sb.AppendLine();

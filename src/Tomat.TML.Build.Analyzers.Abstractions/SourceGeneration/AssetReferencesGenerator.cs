@@ -30,6 +30,11 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
 
     public abstract IAssetGenerator[] Generators { get; }
 
+    protected virtual string[] GetReservedMemberNames(AssetFile asset)
+    {
+        return [];
+    }
+
     void IIncrementalGenerator.Initialize(
         IncrementalGeneratorInitializationContext context
     )
@@ -162,7 +167,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
         }
     }
 
-    private static string GenerateAssetFile(
+    private string GenerateAssetFile(
         IAssetGenerator[] generators,
         string rootNamespace,
         string assemblyName,
@@ -192,7 +197,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
               }
               """;
 
-        static string GenerateTextFromPathNode(
+        string GenerateTextFromPathNode(
             string assemblyName,
             PathNode root,
             CancellationToken token,
@@ -228,17 +233,18 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
                 token.ThrowIfCancellationRequested();
 
                 var file = root.Files[i];
+                var reservedLeafNames = newAncestors.Concat(GetReservedMemberNames(file)).ToArray();
                 var fileTypeName = NameSanitizer.MakeUniqueIdentifier(
                     file.Name,
                     newPathSegments,
                     usedNames,
-                    newAncestors
+                    reservedLeafNames
                 );
 
                 if (file.Generator.PermitsVariant(file.Path.RelativeOrFullPath))
                 {
                     var numberMatch = end_number_regex.Match(file.Name);
-                    if (numberMatch.Success && int.TryParse(numberMatch.Groups[2].Value, out _))
+                    if (numberMatch.Success && int.TryParse(numberMatch.Groups[2].Value, out var index) && index < int.MaxValue)
                     {
                         var trimmedName = numberMatch.Groups[1].Value;
 
@@ -260,7 +266,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
                                 trimmedName,
                                 newPathSegments,
                                 usedNames,
-                                newAncestors
+                                reservedLeafNames
                             );
 
                             sb.AppendLine($"{indent}    [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
@@ -337,7 +343,7 @@ public abstract class AssetReferencesGenerator : IIncrementalGenerator
             }
 
             var match = end_number_regex.Match(file.Name);
-            if (match.Success && match.Groups[1].Value == assetName && int.TryParse(match.Groups[2].Value, out var num))
+            if (match.Success && match.Groups[1].Value == assetName && int.TryParse(match.Groups[2].Value, out var num) && num < int.MaxValue)
             {
                 variantMin = Math.Min(variantMin, num);
                 variantMax = Math.Max(variantMax, num);

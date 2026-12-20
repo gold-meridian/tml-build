@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Text;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
@@ -20,20 +21,23 @@ internal sealed class SoundGenerator : IAssetGenerator
     public string GenerateCode(string assemblyName, AssetFile asset, string indent)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"{indent}public const string KEY = \"{assemblyName}/{Path.ChangeExtension(asset.Path.RelativeOrFullPath.Replace('\\', '/'), null)}\";");
+
+        var assetPath = Path.ChangeExtension(asset.Path.RelativeOrFullPath.Replace('\\', '/'), null);
+        var key = SymbolDisplay.FormatLiteral($"{assemblyName}/{assetPath}", true);
+        sb.AppendLine($"{indent}public const string KEY = {key};");
         sb.AppendLine();
 
         if (asset.Path.RelativeOrFullPath.Contains("Music"))
         {
-            var addMusicPath = Path.ChangeExtension(asset.Path.RelativeOrFullPath, null);
+            var addMusicPath = SymbolDisplay.FormatLiteral(assetPath, true);
             sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
             sb.AppendLine($"{indent}private sealed partial class Loader : Terraria.ModLoader.ILoadable");
             sb.AppendLine($"{indent}{{");
             sb.AppendLine($"{indent}    public void Load(Terraria.ModLoader.Mod mod)");
             sb.AppendLine($"{indent}    {{");
-            sb.AppendLine($"{indent}        if (!Terraria.ModLoader.MusicLoader.MusicExists(mod, \"{addMusicPath}\"))");
+            sb.AppendLine($"{indent}        if (!Terraria.ModLoader.MusicLoader.MusicExists(mod, {addMusicPath}))");
             sb.AppendLine($"{indent}        {{");
-            sb.AppendLine($"{indent}            Terraria.ModLoader.MusicLoader.AddMusic(mod, \"{Path.ChangeExtension(asset.Path.RelativeOrFullPath, null)}\");");
+            sb.AppendLine($"{indent}            Terraria.ModLoader.MusicLoader.AddMusic(mod, {addMusicPath});");
             sb.AppendLine($"{indent}        }}");
             sb.AppendLine($"{indent}    }}");
             sb.AppendLine();
@@ -49,7 +53,7 @@ internal sealed class SoundGenerator : IAssetGenerator
         else
         {
             var variantSyntax = asset.Variants.HasValue ? $", {asset.Variants.Value.Start}, {asset.Variants.Value.Count}" : "";
-            sb.AppendLine($"{indent}public static Terraria.Audio.SoundStyle Asset => new Terraria.Audio.SoundStyle(\"{assemblyName}/{Path.ChangeExtension(asset.Path.RelativeOrFullPath, null)}\"{variantSyntax});");
+            sb.AppendLine($"{indent}public static Terraria.Audio.SoundStyle Asset => new Terraria.Audio.SoundStyle(KEY{variantSyntax});");
         }
 
         sb.AppendLine();

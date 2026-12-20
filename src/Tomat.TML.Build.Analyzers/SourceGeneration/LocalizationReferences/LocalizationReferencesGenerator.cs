@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Hjson;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Newtonsoft.Json.Linq;
 using Tomat.TML.Build.Common.Assets.Localization;
 
@@ -19,6 +20,8 @@ namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 [Generator]
 public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
 {
+    private const int max_explicit_parameters = 16;
+
     private static readonly Regex arg_remapping_regex = new(@"(?<={\^?)(\d+)(?=(?::[^\r\n]+?)?})", RegexOptions.Compiled);
 
     public sealed class LocalizationNode(string name)
@@ -178,7 +181,7 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
         sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
         sb.AppendLine($"{indent}public static partial class {nodeTypeName}");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    public const string KEY = \"{ourKey}\";");
+        sb.AppendLine($"{indent}    public const string KEY = {SymbolDisplay.FormatLiteral(ourKey, true)};");
         sb.AppendLine();
         sb.AppendLine($"{indent}    public static global::Terraria.Localization.LocalizedText GetChildText(string childKey)");
         sb.AppendLine($"{indent}    {{");
@@ -214,6 +217,13 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
                 sb.AppendLine($"{indent}    public static string GetTextValue()");
                 sb.AppendLine($"{indent}    {{");
                 sb.AppendLine($"{indent}        return global::Terraria.Localization.Language.GetTextValue(KEY);");
+                sb.AppendLine($"{indent}    }}");
+            }
+            else if (args > max_explicit_parameters)
+            {
+                sb.AppendLine($"{indent}    public static string GetTextValue(params object?[] values)");
+                sb.AppendLine($"{indent}    {{");
+                sb.AppendLine($"{indent}        return global::Terraria.Localization.Language.GetTextValue(KEY, values);");
                 sb.AppendLine($"{indent}    }}");
             }
             else
@@ -289,7 +299,7 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
             var value = t.Type switch
             {
                 JTokenType.String => t.Value<string>() ?? "",
-                JTokenType.Integer => t.Value<int>().ToString(),
+                JTokenType.Integer => t.ToString(),
                 JTokenType.Boolean => t.Value<bool>().ToString(),
                 JTokenType.Float => t.Value<float>().ToString(CultureInfo.InvariantCulture),
                 _ => t.ToString(),
@@ -316,7 +326,10 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
         for (var i = 0; i < matches.Count; i++)
         {
             var match = matches[i];
-            max = Math.Max(max, int.Parse(match.Groups[1].Value) + 1);
+            if (int.TryParse(match.Groups[1].Value, out var index) && index < int.MaxValue)
+            {
+                max = Math.Max(max, index + 1);
+            }
         }
 
         return max;

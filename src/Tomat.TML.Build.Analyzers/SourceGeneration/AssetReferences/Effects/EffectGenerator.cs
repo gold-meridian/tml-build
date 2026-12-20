@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using GoldMeridian.PaintLabel;
 using GoldMeridian.PaintLabel.IO;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
@@ -253,9 +254,23 @@ internal sealed class EffectGenerator : IAssetGenerator
 
         var samplersWithRegisters = new HashSet<string>();
         var texturesWithRegisters = new HashSet<string>();
+        var propertyNames = new Dictionary<string, string>();
+        var usedNames = (HashSet<string>)["Parameters", "Apply", "register_map"];
 
         foreach (var param in effect.Parameters)
         {
+            if (param.Value.Name is not { Length: > 0 } name || propertyNames.ContainsKey(name))
+            {
+                continue;
+            }
+
+            var propertyName = name;
+            while (!usedNames.Add(propertyName))
+            {
+                propertyName += "_";
+            }
+
+            propertyNames.Add(name, propertyName);
             var parameterDef = GetShaderParameterDefinition(param.Value.Type);
 
             foreach (var warning in parameterDef.Warnings)
@@ -284,7 +299,7 @@ internal sealed class EffectGenerator : IAssetGenerator
             }
 
             sb.AppendLine($"{indent}    [OriginalHlslType(\"{parameterDef.RealType}\")]");
-            sb.AppendLine($"{indent}    public {typeToUse} {param.Value.Name} {{ get; set; }}");
+            sb.AppendLine($"{indent}    public {typeToUse} @{propertyName} {{ get; set; }}");
             sb.AppendLine();
         }
 
@@ -377,6 +392,11 @@ internal sealed class EffectGenerator : IAssetGenerator
         sb.AppendLine($"{indent}    {{");
         foreach (var param in effect.Parameters)
         {
+            if (param.Value.Name is null || !propertyNames.TryGetValue(param.Value.Name, out var propertyName))
+            {
+                continue;
+            }
+
             var hadExpression = false;
             foreach (var annotation in param.Annotations)
             {
@@ -400,7 +420,7 @@ internal sealed class EffectGenerator : IAssetGenerator
                 }
 
                 var objIndex = ints[0];
-                if (objIndex >= effect.Objects.Length)
+                if (objIndex < 0 || objIndex >= effect.Objects.Length)
                 {
                     sb.AppendLine($"{indent}        #error Parameter '{param.Value.Name}' has 'csharpExpression' annotation has object index '{objIndex}' but it's out of bounds of effect objects array ({effect.Objects.Length} elements)");
                     continue;
@@ -427,14 +447,14 @@ internal sealed class EffectGenerator : IAssetGenerator
                 sb.AppendLine($"{indent}        {{");
                 sb.AppendLine($"{indent}            if (register_map.TryGetValue(passName, out var passRegisters) && passRegisters.TryGetValue(\"{param.Value.Name}\", out var register))");
                 sb.AppendLine($"{indent}            {{");
-                sb.AppendLine($"{indent}                if ({param.Value.Name}.Texture is not null)");
+                sb.AppendLine($"{indent}                if (this.@{propertyName}.Texture is not null)");
                 sb.AppendLine($"{indent}                {{");
-                sb.AppendLine($"{indent}                    global::Terraria.Main.graphics.GraphicsDevice.Textures[register] = {param.Value.Name}.Texture;");
+                sb.AppendLine($"{indent}                    global::Terraria.Main.graphics.GraphicsDevice.Textures[register] = this.@{propertyName}.Texture;");
                 sb.AppendLine($"{indent}                }}");
                 sb.AppendLine();
-                sb.AppendLine($"{indent}                if ({param.Value.Name}.Sampler is not null)");
+                sb.AppendLine($"{indent}                if (this.@{propertyName}.Sampler is not null)");
                 sb.AppendLine($"{indent}                {{");
-                sb.AppendLine($"{indent}                    global::Terraria.Main.graphics.GraphicsDevice.SamplerStates[register] = {param.Value.Name}.Sampler;");
+                sb.AppendLine($"{indent}                    global::Terraria.Main.graphics.GraphicsDevice.SamplerStates[register] = this.@{propertyName}.Sampler;");
                 sb.AppendLine($"{indent}                }}");
                 sb.AppendLine($"{indent}            }}");
                 sb.AppendLine($"{indent}        }}");
@@ -444,17 +464,17 @@ internal sealed class EffectGenerator : IAssetGenerator
                 sb.AppendLine($"{indent}        {{");
                 sb.AppendLine($"{indent}            if (register_map.TryGetValue(passName, out var passRegisters) && passRegisters.TryGetValue(\"{param.Value.Name}\", out var register))");
                 sb.AppendLine($"{indent}            {{");
-                sb.AppendLine($"{indent}                global::Terraria.Main.graphics.GraphicsDevice.Textures[register] = {param.Value.Name};");
+                sb.AppendLine($"{indent}                global::Terraria.Main.graphics.GraphicsDevice.Textures[register] = this.@{propertyName};");
                 sb.AppendLine($"{indent}            }}");
                 sb.AppendLine($"{indent}            else");
                 sb.AppendLine($"{indent}            {{");
-                sb.AppendLine($"{indent}                parameters[\"{param.Value.Name}\"]?.SetValue({param.Value.Name});");
+                sb.AppendLine($"{indent}                parameters[\"{param.Value.Name}\"]?.SetValue(this.@{propertyName});");
                 sb.AppendLine($"{indent}            }}");
                 sb.AppendLine($"{indent}        }}");
             }
             else
             {
-                sb.AppendLine($"{indent}        parameters[\"{param.Value.Name}\"]?.SetValue({param.Value.Name});");
+                sb.AppendLine($"{indent}        parameters[\"{param.Value.Name}\"]?.SetValue(this.@{propertyName});");
             }
         }
 
@@ -462,15 +482,23 @@ internal sealed class EffectGenerator : IAssetGenerator
 
         sb.AppendLine($"{indent}}}");
         sb.AppendLine();
-        sb.AppendLine($"{indent}public const string KEY = \"{assemblyName}/{Path.ChangeExtension(asset.Path.RelativeOrFullPath.Replace('\\', '/'), null)}\";");
+        var assetPath = Path.ChangeExtension(asset.Path.RelativeOrFullPath.Replace('\\', '/'), null);
+        var key = SymbolDisplay.FormatLiteral($"{assemblyName}/{assetPath}", true);
+        sb.AppendLine($"{indent}public const string KEY = {key};");
         sb.AppendLine();
         sb.AppendLine($"{indent}public static ReLogic.Content.Asset<{type}> Asset => lazy.Value;");
         sb.AppendLine();
         sb.AppendLine($"{indent}private static readonly System.Lazy<ReLogic.Content.Asset<{type}>> lazy = new(() => Terraria.ModLoader.ModContent.Request<{type}>(KEY, ReLogic.Content.AssetRequestMode.ImmediateLoad));");
         sb.AppendLine();
 
+        var passNames = new HashSet<string>();
         foreach (var passes in effect.Techniques.SelectMany(x => x.Passes))
         {
+            if (!passNames.Add(passes.Name ?? string.Empty))
+            {
+                continue;
+            }
+
             sb.AppendLine($"{indent}public static WrapperShaderData<Parameters> Create{passes.Name}()");
             sb.AppendLine($"{indent}{{");
             sb.AppendLine($"{indent}    return new WrapperShaderData<Parameters>(Asset, \"{passes.Name}\");");
