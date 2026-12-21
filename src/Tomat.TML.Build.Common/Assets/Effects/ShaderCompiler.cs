@@ -11,7 +11,9 @@ namespace Tomat.TML.Build.Common.Assets.Effects;
 
 public static class ShaderCompiler
 {
-    internal const string OPTIONS = "/T fx_2_0 /D FX=1 /O3 /Op /nologo";
+    private const string COMMON_OPTIONS = "/T fx_2_0 /D FX=1 /nologo";
+    internal const string OPTIONS = COMMON_OPTIONS + " /O3 /Op";
+    internal const string FALLBACK_OPTIONS = COMMON_OPTIONS + " /O1";
 
     public static void CompileShaders(
         string? nativesDir,
@@ -76,8 +78,19 @@ public static class ShaderCompiler
             {
                 var messages = new DiagnosticsCollection();
                 {
-                    RunCompiler(fxcExePath, fxcExe, filePath, file, messages);
+                    RunCompiler(fxcExePath, fxcExe, filePath, file, OPTIONS, messages);
                 }
+
+                // Try again with fewer optimizations in hopes of going under
+                // the instruction limit.
+                if (messages.Any(x => x.Code == "X5608"))
+                {
+                    messages = [];
+                    {
+                        RunCompiler(fxcExePath, fxcExe, filePath, file, FALLBACK_OPTIONS, messages);
+                    }
+                }
+
                 diagnostics.AddRange(messages);
 
                 if (messages.HasErrors)
@@ -105,6 +118,7 @@ public static class ShaderCompiler
         string fxcExe,
         string filePath,
         string fxcOutput,
+        string options,
         DiagnosticsCollection diagnostics
     )
     {
@@ -119,7 +133,7 @@ public static class ShaderCompiler
         var pInfo = new ProcessStartInfo
         {
             FileName = fxcExe,
-            Arguments = $"{compiler}{OPTIONS} \"{source}\" /Fo \"{output}\"",
+            Arguments = $"{compiler}{options} \"{source}\" /Fo \"{output}\"",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

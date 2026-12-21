@@ -30,6 +30,7 @@ public static class CPreprocessor
         using var inputs = new MemoryStream();
         using var writer = new BinaryWriter(inputs);
         writer.Write(ShaderCompiler.OPTIONS);
+        writer.Write(ShaderCompiler.FALLBACK_OPTIONS);
 
         if (!AppendFile(Path.GetFullPath(compilationUnitPath)))
         {
