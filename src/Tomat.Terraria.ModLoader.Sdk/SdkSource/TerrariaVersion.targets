@@ -10,7 +10,7 @@
         <_TmlGame>$([MSBuild]::NormalizePath('$(tMLSteamPath)', '$(tMLPath)'))</_TmlGame>
         <_TerrariaVersionFile>$(_TerrariaVersionPrefix).$([MSBuild]::StableStringHash('$(_TmlGame)')).txt</_TerrariaVersionFile>
         <_TerrariaVersionInfo Condition="Exists('$(_TerrariaVersionFile)')">$([System.IO.File]::ReadAllText('$(_TerrariaVersionFile)').Trim())</_TerrariaVersionInfo>
-        <_TmlGameStamp>$([System.IO.File]::GetLastWriteTimeUtc('$(_TmlGame)').Ticks)</_TmlGameStamp>
+        <_TmlGameStamp>$([System.IO.File]::GetLastWriteTime('$(_TmlGame)').ToUniversalTime().Ticks)</_TmlGameStamp>
         <TerrariaVersion Condition="'$(TerrariaVersion)' == '' AND $(_TerrariaVersionInfo.EndsWith('|$(_TmlGameStamp)'))">$(_TerrariaVersionInfo.Split('|')[0])</TerrariaVersion>
     </PropertyGroup>
 

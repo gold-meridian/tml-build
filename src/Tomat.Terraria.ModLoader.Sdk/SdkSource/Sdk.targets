@@ -64,7 +64,7 @@
         </TmlRestoreTask>
         <PropertyGroup Condition="'$(_TmlRestoredGame)' != ''">
             <_RestoredVersionFile>$(_TerrariaVersionPrefix).$([MSBuild]::StableStringHash('$(_TmlRestoredGame)')).txt</_RestoredVersionFile>
-            <_RestoredGameStamp>$([System.IO.File]::GetLastWriteTimeUtc('$(_TmlRestoredGame)').Ticks)</_RestoredGameStamp>
+            <_RestoredGameStamp>$([System.IO.File]::GetLastWriteTime('$(_TmlRestoredGame)').ToUniversalTime().Ticks)</_RestoredGameStamp>
         </PropertyGroup>
         <WriteLinesToFile Condition="'$(_RestoredVersionFile)' != ''" File="$(_RestoredVersionFile)"
                           Lines="$(_RestoredTerrariaVersion)|$(_RestoredGameStamp)" Overwrite="true" WriteOnlyWhenDifferent="true"/>
