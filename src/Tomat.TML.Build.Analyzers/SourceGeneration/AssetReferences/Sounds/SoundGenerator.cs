@@ -47,20 +47,36 @@ internal sealed class SoundGenerator : AssetGenerator
                 ? SymbolDisplay.FormatLiteral(Path.ChangeExtension(asset.Path.RelativeOrFullPath, null), true)
                 : "KEY[(mod.Name.Length + 1)..]";
 
-            sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
-            sb.AppendLine($"{indent}private sealed partial class Loader : global::Terraria.ModLoader.ILoadable");
-            sb.AppendLine($"{indent}{{");
-            sb.AppendLine($"{indent}    public void Load(global::Terraria.ModLoader.Mod mod)");
-            sb.AppendLine($"{indent}    {{");
-            sb.AppendLine($"{indent}        if (!global::Terraria.ModLoader.MusicLoader.MusicExists(mod, {addMusicPath}))");
-            sb.AppendLine($"{indent}        {{");
-            sb.AppendLine($"{indent}            global::Terraria.ModLoader.MusicLoader.AddMusic(mod, {addMusicPath});");
-            sb.AppendLine($"{indent}        }}");
-            sb.AppendLine($"{indent}    }}");
+            // We want to autoload music but tML's music autoloading happens
+            // after ILoadable.Load, so we need to defer tracks that it'll load.
+            sb.AppendLine(
+                $$"""
+                  {{indent}}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
+                  {{indent}}private sealed partial class Loader : global::Terraria.ModLoader.ILoadable
+                  {{indent}}{
+                  {{indent}}    public void Load(global::Terraria.ModLoader.Mod mod)
+                  {{indent}}    {
+                  {{indent}}        var path = {{addMusicPath}};
+                  {{indent}}        if (mod.MusicAutoloadingEnabled && !global::Terraria.Main.dedServ
+                  {{indent}}         && (path.StartsWith("Music/", global::System.StringComparison.Ordinal) || path.Contains("/Music/"))
+                  {{indent}}         && mod.RootContentSource.GetExtension(path) is ".mp3" or ".ogg" or ".wav")
+                  {{indent}}        {
+                  {{indent}}            return;
+                  {{indent}}        }
+
+                  {{indent}}        if (!global::Terraria.ModLoader.MusicLoader.MusicExists(mod, path) &&
+                  {{indent}}            (mod.FileExists(path + ".mp3") || mod.FileExists(path + ".ogg") || mod.FileExists(path + ".wav")))
+                  {{indent}}        {
+                  {{indent}}            global::Terraria.ModLoader.MusicLoader.AddMusic(mod, path);
+                  {{indent}}        }
+                  {{indent}}    }
+
+                  {{indent}}    public void Unload() { }
+                  {{indent}}}
+                  """
+            );
+
             sb.AppendLine();
-            sb.AppendLine($"{indent}    public void Unload() {{ }}");
-            sb.AppendLine($"{indent}}}");
-            sb.AppendLine("");
             sb.AppendLine($"{indent}public static global::Terraria.Audio.IAudioTrack Asset => lazy.Value;");
             sb.AppendLine();
             sb.AppendLine($"{indent}public static int Slot => global::Terraria.ModLoader.MusicLoader.GetMusicSlot(KEY);");
