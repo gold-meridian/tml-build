@@ -17,6 +17,7 @@
   </Folder>
   <Folder Name="/extra/">
     <File Path="../build.proj" />
+    <File Path="../global.json" />
     <File Path="Directory.Build.props" />
   </Folder>
   <Folder Name="/tests/">

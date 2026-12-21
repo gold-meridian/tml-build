@@ -25,15 +25,13 @@ jobs:
             10.0.x
 
       - name: Build the bootstrapper for stable tModLoader
-        run: |
-          dotnet msbuild build.proj -t:Restore -p:Configuration=Release
-          dotnet build src/Tomat.TML.ClientBootstrap -c Release -p:BuildDevPlugins=false
+        run: dotnet build src/Tomat.TML.ClientBootstrap -c Release -p:BuildDevPlugins=false
 
       - name: Launch a headless server and compile a mod
         run: |
-          version=$(dotnet msbuild build.proj -nologo -getProperty:TmlVersion)
+          version=$(dotnet msbuild src/Tomat.TML.ClientBootstrap -nologo -getProperty:TmlVersionResolved)
           sdk=$(dotnet msbuild src/Tomat.TML.ClientBootstrap -nologo -getProperty:TmlBuildVersion)
-          game=$(dotnet msbuild build.proj -nologo -getProperty:TmlBuildCacheDir)versions/$version
+          game=$(dotnet msbuild src/Tomat.TML.ClientBootstrap -nologo -getProperty:tMLSteamPath)
           natives="$PWD/src/Tomat.Terraria.ModLoader.Sdk/SdkSource/native"
           mod="$RUNNER_TEMP/EnsureRuns"
           save="$RUNNER_TEMP/save"
