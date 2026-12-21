@@ -1,14 +1,27 @@
 <Project DefaultTargets="Build">
 
     <Import Project="src/Tomat.Terraria.ModLoader.Sdk/SdkSource/Sdk.props"/>
+    <Import Project="src/BootstrapPlugins/Bootstrap.props"/>
 
     <PropertyGroup>
         <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
         <_TestModOutput>$(MSBuildThisFileDirectory)src/Tomat.TML.TestMod/bin/$(Configuration)/TestMod.tmod</_TestModOutput>
     </PropertyGroup>
 
-    <Target Name="Restore" Condition="!Exists('$(TmlBuildAliasPropsFile)')">
-        <Exec Command="dotnet restore src/Tomat.TML.ClientBootstrap --disable-build-servers"/>
+    <!-- Resolve some information for CI and fix cold builds from 2.1.0. -->
+    <Target Name="Restore">
+        <PropertyGroup>
+            <_VersionCli>dotnet run --project src/Tomat.TML.Build.Cli -c $(Configuration) --no-launch-profile -- version</_VersionCli>
+            <_GameDir>$(TmlBuildCacheDir)versions/$(TmlVersion)</_GameDir>
+        </PropertyGroup>
+
+        <Exec Command="$(_VersionCli) info" StandardOutputImportance="Low"
+              Condition="!Exists('$(TmlBuildCacheDir)cached_versions')"/>
+        <Exec Command="$(_VersionCli) download $(TmlVersion)"
+              Condition="!Exists('$(_GameDir)/tModLoader.dll') Or !Exists('$(_GameDir)/tMLMod.targets')"/>
+
+        <Exec Command="dotnet restore src/BootstrapPlugins/GameReference.csproj --disable-build-servers"
+              Condition="!Exists('$(TmlBuildAliasPropsFile)') Or !Exists('$(TmlBuildCacheDir)feed/tModLoader.$(TmlVersion).nupkg')"/>
     </Target>
 
     <Target Name="Build" DependsOnTargets="Restore">
