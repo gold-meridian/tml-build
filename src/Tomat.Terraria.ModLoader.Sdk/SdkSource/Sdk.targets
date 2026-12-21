@@ -316,6 +316,7 @@
                         TmlVersion="$(TmlVersion)"
                         TmlVersionResolved="$(TmlVersionResolved)"
                         TmodOutputPath="$(TmodOutputPath)"
+                        BaseIntermediateOutputPath="$(BaseIntermediateOutputPath)"
                         PackageCacheFile="$(IntermediateOutputPath)$(MSBuildProjectName).tmod.inputs"
                         BuildFilePath="$(ModManifestPath)"
                         DescriptionFilePath="$(ModDescriptionPath)"/>
@@ -332,6 +333,7 @@
     <Target Name="CompileShaders" BeforeTargets="PreBuildEvent" Condition="'$(TmlBuildUseShaderCompile)' == 'true'">
         <CompileShadersTask CompilationUnits="@(ShaderCompile)"
                             NativesDir="$(TmlBuildNativeRoot)"
+                            BaseIntermediateOutputPath="$(BaseIntermediateOutputPath)"
                             ProjectDirectory="$(MSBuildProjectDirectory)"/>
 
         <!-- Update included shader files when compiling binaries for the first

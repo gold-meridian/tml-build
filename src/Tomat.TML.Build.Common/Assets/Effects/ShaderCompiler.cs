@@ -2,14 +2,23 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Tomat.Parsing.Diagnostics;
+using Tomat.TML.Build.Common.Utilities;
 
 namespace Tomat.TML.Build.Common.Assets.Effects;
 
 public static class ShaderCompiler
 {
-    public static void CompileShaders(string? nativesDir, IEnumerable<string> paths, DiagnosticsCollection diagnostics)
+    internal const string OPTIONS = "/T fx_2_0 /D FX=1 /O3 /Op /nologo";
+
+    public static void CompileShaders(
+        string? nativesDir,
+        IEnumerable<string> paths,
+        DiagnosticsCollection diagnostics,
+        string baseIntermediateOutputPath = "obj"
+    )
     {
         var compiler = string.IsNullOrEmpty(nativesDir) ? null : Path.Combine(nativesDir, "fxc.exe");
         var useWine = !RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
@@ -28,7 +37,7 @@ public static class ShaderCompiler
 
             try
             {
-                CompileShader(useWine ? compiler : "", useWine ? "wine" : compiler, path, diagnostics);
+                CompileShader(useWine ? compiler : "", useWine ? "wine" : compiler, path, diagnostics, baseIntermediateOutputPath);
             }
             catch (Win32Exception ex)
             {
@@ -43,21 +52,62 @@ public static class ShaderCompiler
         }
     }
 
-    public static void CompileShader(
+    private static void CompileShader(
         string fxcExePath,
         string fxcExe,
         string filePath,
-        DiagnosticsCollection diagnostics
+        DiagnosticsCollection diagnostics,
+        string baseIntermediateOutputPath = "obj"
     )
     {
-        var fxcOutput = Path.ChangeExtension(filePath, ".fxc");
+        var output = Path.ChangeExtension(filePath, ".fxc");
+        using var cache = ShaderCache.Open(baseIntermediateOutputPath, output);
+        var inputs = CPreprocessor.GetInputHash(filePath);
 
-        // Skip building if we can assume the shader is up-to-date.
-        if (!CPreprocessor.IsOutOfDate(filePath, fxcOutput))
+        if (ShaderCache.IsCurrent(cache, inputs, output))
         {
             return;
         }
 
+        byte[]? digest = null;
+        CacheFiles.PublishIfSuccessful(
+            output,
+            file =>
+            {
+                var messages = new DiagnosticsCollection();
+                {
+                    RunCompiler(fxcExePath, fxcExe, filePath, file, messages);
+                }
+                diagnostics.AddRange(messages);
+
+                if (messages.HasErrors)
+                {
+                    return false;
+                }
+
+                if (inputs is not null && CPreprocessor.GetInputHash(filePath) is { } current && inputs.SequenceEqual(current))
+                {
+                    digest = ShaderCache.HashFile(file);
+                }
+
+                return true;
+            }
+        );
+
+        if (inputs is not null && digest is not null)
+        {
+            ShaderCache.Record(cache, inputs, digest);
+        }
+    }
+
+    private static void RunCompiler(
+        string fxcExePath,
+        string fxcExe,
+        string filePath,
+        string fxcOutput,
+        DiagnosticsCollection diagnostics
+    )
+    {
         var compiler = string.IsNullOrEmpty(fxcExePath) ? "" : $"\"{fxcExePath}\" ";
         var source = CheckLinuxPathConversion(filePath, diagnostics);
         var output = CheckLinuxPathConversion(fxcOutput, diagnostics);
@@ -69,7 +119,7 @@ public static class ShaderCompiler
         var pInfo = new ProcessStartInfo
         {
             FileName = fxcExe,
-            Arguments = $"{compiler}/T fx_2_0 \"{source}\" /Fo \"{output}\" /D FX=1 /O3 /Op /nologo",
+            Arguments = $"{compiler}{OPTIONS} \"{source}\" /Fo \"{output}\"",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

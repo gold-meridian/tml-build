@@ -40,6 +40,8 @@ public sealed class PackageModTask : BaseTask
 
     public string CacheDir { get; set; } = VersionManager.DefaultCacheDir;
 
+    public string BaseIntermediateOutputPath { get; set; } = "obj";
+
     public string? PackageCacheFile { get; set; }
 
     public string? TmlVersionResolved { get; set; }
@@ -248,10 +250,15 @@ public sealed class PackageModTask : BaseTask
 
         var ignore = properties.CreateIgnoreFilter();
 
+        var intermediateDir = Path.GetFullPath(Path.Combine(ProjectDirectory, BaseIntermediateOutputPath)).TrimEnd(Path.DirectorySeparatorChar);
+        var intermediatePrefix = intermediateDir + Path.DirectorySeparatorChar;
+        var excludeIntermediate = intermediateDir.StartsWith(ProjectDirectory + Path.DirectorySeparatorChar, comparison);
+
         foreach (var path in Directory.EnumerateFileSystemEntries(ProjectDirectory))
         {
             var name = Path.GetFileName(path);
-            if (name[0] == '.' || string.Equals(name, "bin", comparison) || string.Equals(name, "obj", comparison))
+            if (name[0] == '.' || string.Equals(name, "bin", comparison) || string.Equals(name, "obj", comparison)
+             || string.Equals(path, intermediateDir, comparison))
             {
                 continue;
             }
@@ -276,6 +283,7 @@ public sealed class PackageModTask : BaseTask
             // Make sure we don't package the archive inside itself from old
             // builds if it's set to output to a visible directory.
             if (string.Equals(path, TmodOutputPath, comparison)
+             || (excludeIntermediate && path.StartsWith(intermediatePrefix, comparison))
              || Path.GetFileName(path) == "Thumbs.db"
              || (!properties.IncludeSource && source_extensions.Contains(Path.GetExtension(path)))
              || ignore(path[(ProjectDirectory.Length + 1)..]))

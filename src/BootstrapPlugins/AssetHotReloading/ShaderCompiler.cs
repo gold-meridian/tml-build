@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.IO;
+using System.Text;
 using Tomat.Parsing.Diagnostics;
 using Tomat.TML.Build.Common.Assets.Effects;
 
@@ -6,11 +7,11 @@ namespace Tomat.TML.ClientBootstrap.Features.AssetHotReloading;
 
 internal static class Shaderc
 {
-    public static bool Compile(in GameLogWrapper log, string? nativesDir, string shaderFile)
+    public static bool Compile(in GameLogWrapper log, string? nativesDir, string projectDirectory, string shaderFile)
     {
         var diagnostics = new DiagnosticsCollection();
         {
-            ShaderCompiler.CompileShaders(nativesDir, [shaderFile], diagnostics);
+            ShaderCompiler.CompileShaders(nativesDir, [shaderFile], diagnostics, Path.Combine(projectDirectory, "obj"));
         }
         return ReportDiagnostics(in log, diagnostics);
     }

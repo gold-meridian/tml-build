@@ -1,113 +1,83 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace Tomat.TML.Build.Common.Assets.Effects;
 
-/// <summary>
-///     Extremely naive parser to handle some useful preprocessor directives.
-///     <br />
-///     Does not aim for accuracy or correctness, only used to optimize some
-///     compilation cases.
-/// </summary>
 public static class CPreprocessor
 {
     private static readonly Regex include_regex = new(
         """
-        ^\s*#\s*include\s*"([^"]+)"
+        ^\s*#\s*include\b(?:\s*"([^"]+)")?
         """,
         RegexOptions.Compiled
     );
 
-    /// <summary>
-    ///     Whether a given compilation unit is out-of-date with its compiled
-    ///     binary.
-    /// </summary>
-    public static bool IsOutOfDate(string compilationUnitPath, string binaryPath)
+    public static bool IsOutOfDate(string compilationUnitPath, string binaryPath, string baseIntermediateOutputPath = "obj")
     {
-        // Always out-of-date if there is no compiled object.
-        if (!File.Exists(binaryPath) || new FileInfo(binaryPath).Length == 0)
-        {
-            return true;
-        }
-
-        // Traverse includes to determine the latest change made to any of the
-        // text within a compilation unit.
-        var compilationUnitTime = GetLatestWriteTime(compilationUnitPath);
-        var binaryWriteTime = File.GetLastWriteTimeUtc(binaryPath);
-        return compilationUnitTime > binaryWriteTime;
+        using var cache = ShaderCache.Open(baseIntermediateOutputPath, binaryPath);
+        return !ShaderCache.IsCurrent(cache, GetInputHash(compilationUnitPath), binaryPath);
     }
 
-    private static DateTime GetLatestWriteTime(string filePath)
+    internal static byte[]? GetInputHash(string compilationUnitPath)
     {
         var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        return GetLatestWriteTimeRecursive(Path.GetFullPath(filePath), new HashSet<string>(comparer));
-    }
+        var visited = new HashSet<string>(comparer);
 
-    private static DateTime GetLatestWriteTimeRecursive(string filePath, HashSet<string> visitedFiles)
-    {
-        if (!visitedFiles.Add(filePath))
+        using var sha = SHA256.Create();
+        using var inputs = new MemoryStream();
+        using var writer = new BinaryWriter(inputs);
+        writer.Write(ShaderCompiler.OPTIONS);
+
+        if (!AppendFile(Path.GetFullPath(compilationUnitPath)))
         {
-            return DateTime.MinValue;
+            return null;
         }
 
-        if (!File.Exists(filePath))
+        writer.Flush();
+        inputs.Position = 0;
+        return sha.ComputeHash(inputs);
+
+        bool AppendFile(string path)
         {
-            // Ensure always out-of-date so fxc can complain loudly instead of
-            // using a stale binary.
-            return DateTime.MaxValue;
-        }
-
-        var latest = File.GetLastWriteTimeUtc(filePath);
-
-        // Very naive attempt at resolving imports, certainly does not handle
-        // all cases.
-        // TODO: Attempt to improve correctness of parsing #include statements?
-        // https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-appendix-pre-include
-        //
-        // "": 1. in the same directory as the file that contains the #include
-        //        directive.
-        //     2. in the directories of any files that contain a #include
-        //        directive for the file that contains the #include directive.
-        //     3. in paths specified by the /I compiler option, in the order in
-        //        which they are listed.
-        //     4. in paths specified by the INCLUDE environment variable, in the
-        //        order in which they are listed.
-        // <>: 1. in paths specified by the /I compiler option, in the order in
-        //        which they are listed.
-        //     2. in paths specified by the INCLUDE environment variable, in the
-        //        order in which they are listed.
-        //
-        // NOTE: The INCLUDE environment variable is ignored in an development
-        //       environment. Refer to your development environment's
-        //       documentation for information about how to set the include
-        //       paths for your project.
-        //
-        // The above is not directrly implementable since we do not have the
-        // compiler context, but we can do our best to match the behavior that
-        // is replicable.
-        var lines = File.ReadAllLines(filePath);
-        var baseDir = Path.GetDirectoryName(filePath) ?? string.Empty;
-
-        foreach (var line in lines)
-        {
-            var match = include_regex.Match(line);
-            if (!match.Success)
+            if (!visited.Add(path))
             {
-                continue;
+                return true;
             }
 
-            var includePath = match.Groups[1].Value.Replace('\\', Path.DirectorySeparatorChar);
-            var fullIncludePath = Path.GetFullPath(Path.Combine(baseDir, includePath));
-
-            var includeWriteTime = GetLatestWriteTimeRecursive(fullIncludePath, visitedFiles);
-            if (includeWriteTime > latest)
+            if (!File.Exists(path))
             {
-                latest = includeWriteTime;
+                return false;
             }
-        }
 
-        return latest;
+            var bytes = File.ReadAllBytes(path);
+            writer.Write(path);
+            writer.Write(sha.ComputeHash(bytes));
+
+            using var reader = new StreamReader(new MemoryStream(bytes));
+            while (reader.ReadLine() is { } line)
+            {
+                var match = include_regex.Match(line);
+                if (!match.Success)
+                {
+                    continue;
+                }
+
+                if (!match.Groups[1].Success)
+                {
+                    return false;
+                }
+
+                var include = match.Groups[1].Value.Replace('\\', Path.DirectorySeparatorChar);
+                if (!AppendFile(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, include))))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 }

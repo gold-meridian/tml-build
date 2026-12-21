@@ -10,12 +10,17 @@ internal static class CacheFiles
 {
     public static FileStream Acquire(string path)
     {
+        return OpenExclusive(path + ".lock");
+    }
+
+    public static FileStream OpenExclusive(string path)
+    {
         var elapsed = Stopwatch.StartNew();
         while (true)
         {
             try
             {
-                return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
             catch (IOException ex) when (IsSharingViolation(ex) && elapsed.Elapsed < TimeSpan.FromMinutes(5))
             {
@@ -33,10 +38,27 @@ internal static class CacheFiles
 
     public static void Publish(string path, Action<string> write, bool sharedReaders = false)
     {
+        PublishIfSuccessful(
+            path,
+            x =>
+            {
+                write(x);
+                return true;
+            },
+            sharedReaders
+        );
+    }
+
+    public static void PublishIfSuccessful(string path, Func<string, bool> write, bool sharedReaders = false)
+    {
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            write(temp);
+            if (!write(temp))
+            {
+                return;
+            }
+
             if (sharedReaders && WindowsFileLinks.TryPublish(temp, path))
             {
                 return;

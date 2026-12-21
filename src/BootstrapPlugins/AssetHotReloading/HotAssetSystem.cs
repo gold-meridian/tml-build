@@ -338,7 +338,7 @@ internal static class HotAssetSystem
                 }
             }
 
-            reloader.OnWatcherUpdate(change.FullPath);
+            reloader.OnWatcherUpdate(mod.DirectoryPath, change.FullPath);
             add = reloader.QueuePath(change.AssetName);
         }
 
