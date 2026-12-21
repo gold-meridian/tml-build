@@ -118,10 +118,7 @@ public sealed class TerrariaVersionTask : BaseTask
 
         try
         {
-            // Accept the same v-prefixed tModLoader tags as the project
-            // property.
-            var pattern = key == "TmlVersion" ? Regex.Replace(constraint, @"(^|[\[(,])\s*v(?=[0-9])", "$1") : constraint;
-            return version.Matches(pattern);
+            return key == "TmlVersion" ? version.MatchesTml(constraint) : version.Matches(constraint);
         }
         catch (FormatException e)
         {

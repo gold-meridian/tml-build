@@ -1,7 +1,14 @@
 <Project>
 
     <ItemGroup>
-        <TmlBootstrapPlugin Include="$(MSBuildThisFileDirectory)../tools/tml-build/$(TargetFramework)/$(MSBuildThisFileName).dll"/>
+        <TmlBootstrapPlugin Include="$(MSBuildThisFileDirectory)../tools/tml-build/$(TargetFramework)/$(MSBuildThisFileName).dll"
+                            Condition="Exists('$(MSBuildThisFileDirectory)../tools/tml-build/$(TargetFramework)/$(MSBuildThisFileName).dll')"/>
+        <_TmlPluginCandidate Include="$(MSBuildThisFileDirectory)../tools/tml-build/variants/$(MSBuildThisFileName).tmlvariants"
+                             TmlPluginPackage="$(MSBuildThisFileFullPath)"
+                             Condition="Exists('$(MSBuildThisFileDirectory)../tools/tml-build/variants/$(MSBuildThisFileName).tmlvariants')"/>
+        <_TmlPluginCandidate Include="$(MSBuildThisFileDirectory)../tools/tml-build/*/$(MSBuildThisFileName).dll"
+                             TmlPluginPackage="$(MSBuildThisFileFullPath)"
+                             Condition="!Exists('$(MSBuildThisFileDirectory)../tools/tml-build/$(TargetFramework)/$(MSBuildThisFileName).dll')"/>
     </ItemGroup>
 
 </Project>

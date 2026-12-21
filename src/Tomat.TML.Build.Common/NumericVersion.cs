@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Tomat.TML.Build.Common;
 
@@ -46,6 +47,12 @@ internal sealed class NumericVersion(string text)
         }
 
         return 0;
+    }
+
+    public bool MatchesTml(string constraint)
+    {
+        // Permit leading 'v' for tModLoader versions.
+        return Matches(Regex.Replace(constraint, @"(^|[\[(,])\s*v(?=[0-9])", "$1"));
     }
 
     public bool Matches(string constraint)

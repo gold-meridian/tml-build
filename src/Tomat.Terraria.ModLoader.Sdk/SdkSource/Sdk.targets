@@ -205,6 +205,12 @@
                           Condition="'$(TmlBuildEnableBootstrapPlugins)' != 'true'"/>
         <ProjectReference Update="@(ProjectReference->WithMetadataValue('OutputItemType', 'TmlAssetGenerator'));@(ProjectReference->WithMetadataValue('OutputItemType', 'TmlBootstrapPlugin'))"
                           ReferenceOutputAssembly="false" PrivateAssets="all"/>
+
+        <!-- Active plugin build can target a newer target framework than
+             another implementation of the project so it should be selected
+             after the build. -->
+        <ProjectReference Update="@(ProjectReference->WithMetadataValue('OutputItemType', 'TmlBootstrapPlugin'))"
+                          SkipGetTargetFrameworkProperties="true"/>
     </ItemGroup>
 
     <!-- Weird quirk of referencing projects outside solutions.  Leave mapped
@@ -224,15 +230,22 @@
 
     <Target Name="_GetTmlBootstrapPlugins" Returns="@(TmlBuildBootstrapPlugins)"/>
 
-    <Target Name="PrepareTmlBootstrapPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences"
+    <UsingTask TaskName="SelectBootstrapPluginsTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
+    <Target Name="PrepareTmlBootstrapPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences;DefineTerrariaVersionConstants"
             Condition="('$(TmlBuildMod)' == 'true' OR '$(TmlBuildGenerateLaunchSettings)' == 'true') AND '$(DesignTimeBuild)' != 'true'">
         <Warning Condition="'$(TmlBuildBootstrapFeatures)' != '$(_TmlDefaultBootstrapFeatures)'"
                  Text="TmlBuildBootstrapFeatures is deprecated, use TmlBuildBootstrapPlugins items with Include or Remove instead."/>
 
-        <!-- Read plugin IDs. -->
+        <!-- Resolve bootstrap plugins using best available implementation. -->
+        <SelectBootstrapPluginsTask Plugins="@(TmlBootstrapPlugin);@(_TmlPluginCandidate)" TargetFramework="$(TargetFramework)"
+                                    TerrariaVersion="$(TerrariaVersion)" TmlVersionResolved="$(TmlVersionResolved)"
+                                    Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true' AND ('@(TmlBootstrapPlugin)' != '' OR '@(_TmlPluginCandidate)' != '')">
+            <Output TaskParameter="Selected" ItemName="_TmlLaunchPlugins"/>
+        </SelectBootstrapPluginsTask>
+
+        <!-- Only selected implementations should provide default IDs. -->
         <ItemGroup Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true'">
-            <_TmlLaunchPlugins Include="@(TmlBootstrapPlugin)"/>
-            <_TmlPluginIdFiles Include="@(TmlBootstrapPlugin->'%(RootDir)%(Directory)%(Filename).tmlpluginids')"
+            <_TmlPluginIdFiles Include="@(_TmlLaunchPlugins->'%(RootDir)%(Directory)%(Filename).tmlpluginids')"
                                Condition="'$(TmlBuildBootstrapFeatures)' == '$(_TmlDefaultBootstrapFeatures)'"/>
         </ItemGroup>
         <ReadLinesFromFile File="%(_TmlPluginIdFiles.Identity)" Condition="Exists('%(_TmlPluginIdFiles.Identity)')">
