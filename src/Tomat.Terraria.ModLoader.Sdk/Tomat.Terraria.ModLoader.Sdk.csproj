@@ -91,7 +91,7 @@
             <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.dll;bootstrap\Tomat.TML.ClientBootstrap.deps.json"/>
             <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.Framework.dll"/>
             <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.tmlplugins"/>
-            <None Include="$(OutputPath)Sdk\**\*" Exclude="$(OutputPath)Sdk\bootstrap10\**\*" Pack="true" PackagePath="Sdk"/>
+            <None Include="$(OutputPath)Sdk\**\*" Exclude="$(OutputPath)Sdk\bootstrap10\**\*;$(OutputPath)Sdk\bootstrap\plugins\net*\**\*" Pack="true" PackagePath="Sdk"/>
         </ItemGroup>
         <Error Condition="!Exists('$(OutputPath)Sdk\%(_Required.Identity)')" Text="Missing required SDK file: %(_Required.Identity)"/>
     </Target>

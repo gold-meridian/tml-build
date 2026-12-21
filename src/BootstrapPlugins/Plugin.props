@@ -6,30 +6,8 @@
         <TmlBuildBootstrapPlugin>true</TmlBuildBootstrapPlugin>
     </PropertyGroup>
 
-    <Import Project="GameReference.targets"/>
+    <Import Project="GameReference.targets" Condition="'$(TmlVersion)' != 'dev'"/>
+    <Import Project="BundledPlugin.targets"/>
     <Import Project="../Tomat.Terraria.ModLoader.Sdk/SdkSource/BootstrapPlugin.targets"/>
-
-    <!-- TODO: Unfortunate placeholder to define version until we update the
-               bootstrap SDK. -->
-    <Target Name="DefineBootstrapTerrariaVersion" BeforeTargets="CoreCompile" Condition="Exists('$(tMLSteamPath)$(tMLPath)')">
-        <GetAssemblyIdentity AssemblyFiles="$(tMLSteamPath)$(tMLPath)">
-            <Output TaskParameter="Assemblies" ItemName="_BootstrapGameIdentity"/>
-        </GetAssemblyIdentity>
-        <PropertyGroup>
-            <_BootstrapGameVersion>@(_BootstrapGameIdentity->'%(Version)')</_BootstrapGameVersion>
-            <DefineConstants Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_BootstrapGameVersion)', '1.4.5.0'))">$(DefineConstants);TERRARIA_1_4_5_OR_GREATER</DefineConstants>
-        </PropertyGroup>
-    </Target>
-
-    <Target Name="GetBundledPluginFiles" DependsOnTargets="ResolveReferences" Returns="@(_PluginFile)">
-        <ItemGroup>
-            <_PluginFile Include="$(TargetPath)" EntryPoint="true"/>
-            <_PluginFile Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')"/>
-            <_PluginFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll' OR '%(Extension)' == '.pdb'"/>
-            <_PluginFile>
-                <Framework>$(TargetFramework)</Framework>
-            </_PluginFile>
-        </ItemGroup>
-    </Target>
 
 </Project>

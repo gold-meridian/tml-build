@@ -54,7 +54,7 @@ internal static class LaunchWrapper
             }
         );
 
-        plugins.AddBundledPlugins(ctx.GameAssembly);
+        plugins.AddBundledPlugins();
 
         if (ctx.PluginManifest is not null)
         {

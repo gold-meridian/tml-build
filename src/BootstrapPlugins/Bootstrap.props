@@ -1,9 +1,10 @@
 <Project>
 
     <PropertyGroup>
-        <BootstrapPluginFrameworks>net8.0;net10.0</BootstrapPluginFrameworks>
-        <TargetFrameworks Condition="'$(TargetFramework)' == ''">$(BootstrapPluginFrameworks)</TargetFrameworks>
-        <TmlVersion Condition="'$(TargetFramework)' == 'net10.0'">dev</TmlVersion>
+        <TargetFramework Condition="'$(TargetFramework)' == ''">net8.0</TargetFramework>
+        <TmlVersion Condition="'$(TmlVersion)' == ''">2026.10.3.1</TmlVersion>
+        <TmlBuildBootstrapProject>$(MSBuildThisFileDirectory)../Tomat.TML.ClientBootstrap.Framework/Tomat.TML.ClientBootstrap.Framework.csproj</TmlBuildBootstrapProject>
+
         <TmlBuildMod>false</TmlBuildMod>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>

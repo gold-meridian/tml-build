@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
-using System.Runtime.Versioning;
 
 namespace Tomat.TML.ClientBootstrap.Framework;
 
@@ -30,6 +29,11 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
             if (name == typeof(LaunchPlugin).Assembly.GetName().Name)
             {
                 return typeof(LaunchPlugin).Assembly;
+            }
+
+            if (name is "System.Reflection.Metadata" or "System.Collections.Immutable" && assemblyName.Version?.Major <= Environment.Version.Major)
+            {
+                return null;
             }
 
             if (string.IsNullOrEmpty(name)
@@ -144,18 +148,8 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
 
     public void AddBundledPlugins()
     {
-        AddBundledPlugins(game: null);
-    }
-
-    internal void AddBundledPlugins(Assembly? game)
-    {
-        var target = game?.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
-        var version = target is null ? Environment.Version : new FrameworkName(target).Version;
-        var framework = version.Major >= 10 ? "net10.0" : "net8.0";
         var manifest = Path.ChangeExtension(typeof(PluginRepository).Assembly.Location, ".tmlplugins");
-        {
-            LoadManifest(manifest, Path.Combine(Path.GetDirectoryName(manifest)!, "plugins", framework));
-        }
+        LoadManifest(manifest, Path.Combine(Path.GetDirectoryName(manifest)!, "plugins"));
     }
 
     public void AddPluginsFromManifest(string manifest)

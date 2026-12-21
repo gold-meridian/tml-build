@@ -1,0 +1,18 @@
+<Project Sdk="Tomat.Terraria.ModLoader.Sdk/2.1.0">
+
+    <PropertyGroup>
+        <TmlVersion>dev</TmlVersion>
+        <TargetFramework>net10.0</TargetFramework>
+        <DefineConstants>$(DefineConstants);CONTENT_SOURCE_REFRESH</DefineConstants>
+        <IsPluginCandidate>true</IsPluginCandidate>
+        <BundleDependencies>false</BundleDependencies>
+    </PropertyGroup>
+
+    <Import Project="../../Plugin.props"/>
+
+    <ItemGroup>
+        <Compile Include="../*.cs"/>
+        <ProjectReference Include="../../../Tomat.TML.Build.Common/Tomat.TML.Build.Common.csproj"/>
+    </ItemGroup>
+
+</Project>

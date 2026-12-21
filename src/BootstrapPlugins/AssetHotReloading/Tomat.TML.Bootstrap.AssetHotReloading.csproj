@@ -2,7 +2,13 @@
 
     <Import Project="../Plugin.props"/>
 
+    <PropertyGroup>
+        <IsPluginCandidate>true</IsPluginCandidate>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+
     <ItemGroup>
+        <Compile Include="*.cs"/>
         <ProjectReference Include="../../Tomat.TML.Build.Common/Tomat.TML.Build.Common.csproj"/>
     </ItemGroup>
 

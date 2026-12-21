@@ -1,7 +1,6 @@
 <Project>
 
     <PropertyGroup>
-        <TmlBuildBootstrapProject>$(MSBuildThisFileDirectory)../Tomat.TML.ClientBootstrap.Framework/Tomat.TML.ClientBootstrap.Framework.csproj</TmlBuildBootstrapProject>
         <_BootstrapGameProject>$(MSBuildThisFileDirectory)GameReference.csproj</_BootstrapGameProject>
     </PropertyGroup>
 
