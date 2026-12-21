@@ -18,7 +18,6 @@ namespace Tomat.TML.Build.MSBuild.Tasks;
 //          - check TML.Mod.toml and build.txt case-invariant,
 //          - check for *.Mod.toml pattern and given valid prefixes (TML)
 //       2. See about supporting other forms (JSONC/JSON5, etc.),
-//       3. Handle references properly.
 
 public sealed class PackageModTask : BaseTask
 {
@@ -52,6 +51,12 @@ public sealed class PackageModTask : BaseTask
 
     [Required]
     public string DescriptionFilePath { get; set; } = string.Empty;
+
+    public ITaskItem[] ModReferences { get; set; } = [];
+
+    public ITaskItem[] DllReferences { get; set; } = [];
+
+    public ITaskItem[] ModResources { get; set; } = [];
 
     protected override bool Run()
     {
@@ -119,8 +124,8 @@ public sealed class PackageModTask : BaseTask
             properties.EacPath = modPdbPath;
         }
 
-        var info = properties.ToBytes(tmlVersion.ToString());
         var resources = CollectResources(properties);
+        var info = properties.ToBytes(tmlVersion.ToString());
 
         var hashes = new byte[resources.Length][];
         var outputDirectory = Path.GetDirectoryName(TmodOutputPath)!;
@@ -133,7 +138,7 @@ public sealed class PackageModTask : BaseTask
             Parallel.For(
                 0,
                 resources.Length,
-                i => hashes[i] = PackageFingerprint.HashFile(resources[i])
+                i => hashes[i] = PackageFingerprint.HashFile(resources[i].Source)
             );
 
             reuseResources = PackageFingerprint.TryReuse(
@@ -172,8 +177,7 @@ public sealed class PackageModTask : BaseTask
                 resources.Length,
                 i =>
                 {
-                    var path = resources[i];
-                    var relative = path[(ProjectDirectory.Length + 1)..];
+                    var (path, relative) = resources[i];
                     var data = File.ReadAllBytes(path);
                     if (inputStamp is not null)
                     {
@@ -222,12 +226,28 @@ public sealed class PackageModTask : BaseTask
         }
     }
 
-    private string[] CollectResources(BuildProperties properties)
+    private (string Source, string Target)[] CollectResources(BuildProperties properties)
     {
         var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        var references = new ModPackageReferences(properties, AssemblyName);
+        foreach (var reference in ModReferences)
+        {
+            references.AddMod(reference);
+        }
+
+        foreach (var reference in DllReferences)
+        {
+            references.AddLibrary(reference);
+        }
+
+        foreach (var resource in ModResources)
+        {
+            references.AddResource(resource);
+        }
+
         var ignore = properties.CreateIgnoreFilter();
 
-        var paths = new List<string>();
         foreach (var path in Directory.EnumerateFileSystemEntries(ProjectDirectory))
         {
             var name = Path.GetFileName(path);
@@ -249,8 +269,7 @@ public sealed class PackageModTask : BaseTask
             }
         }
 
-        paths.Sort(StringComparer.Ordinal);
-        return [.. paths];
+        return references.GetFiles();
 
         void Add(string path)
         {
@@ -264,7 +283,7 @@ public sealed class PackageModTask : BaseTask
                 return;
             }
 
-            paths.Add(path);
+            references.AddFile(path, path[(ProjectDirectory.Length + 1)..]);
         }
     }
 
@@ -366,22 +385,4 @@ public sealed class PackageModTask : BaseTask
         log.LogMessage($"Found {versionName} version: {revision.TmlVersion}");
         return revision.TmlVersion;
     }
-
-#region References
-    // Possible packages to include.
-    [Required]
-    public ITaskItem[] PackageReferences { get; set; } = [];
-
-    // Possible projects to include.
-    [Required]
-    public ITaskItem[] ProjectReferences { get; set; } = [];
-
-    // Possible assemblies to include.
-    [Required]
-    public ITaskItem[] ReferencePaths { get; set; } = [];
-
-    // Referenced mods. TODO handle like packages
-    [Required]
-    public ITaskItem[] ModReferences { get; set; } = [];
-#endregion
 }

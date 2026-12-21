@@ -22,6 +22,7 @@
 
     <PropertyGroup>
         <!-- Configures specific tasks the SDK provides. -->
+        <TmlBuildSupportsModReferences>true</TmlBuildSupportsModReferences>
         <TmlBuildMod Condition="'$(TmlBuildBootstrapPlugin)' == 'true'">false</TmlBuildMod>
         <TmlBuildMod Condition="'$(TmlBuildMod)' == ''">true</TmlBuildMod>
         <TmlBuildUseShaderCompile Condition="'$(TmlBuildUseShaderCompile)' == ''">$(TmlBuildMod)</TmlBuildUseShaderCompile>
@@ -293,11 +294,9 @@
     <!-- Package the most post-build into a .tmod file. -->
     <UsingTask TaskName="PackageModTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
     <Target Name="PackageMod" AfterTargets="Build" Condition="'$(TmlBuildPackageMod)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
-        <!-- all of these refs are TODO -->
-        <PackageModTask PackageReferences="@(PackageReferences)"
-                        ProjectReferences="@(_ResolvedProjectReferencePaths)"
-                        ReferencePaths="@(ModReference)"
-                        ModReferences="@(ReferencePath)"
+        <PackageModTask ModReferences="@(TmlModReference)"
+                        DllReferences="@(TmlDllReference)"
+                        ModResources="@(TmlModResource)"
                         ProjectDirectory="$(MSBuildProjectDirectory)"
                         OutputPath="$(OutputPath)"
                         AssemblyName="$(AssemblyName)"
