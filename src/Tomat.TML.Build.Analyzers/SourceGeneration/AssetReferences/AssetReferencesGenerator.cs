@@ -83,7 +83,12 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
         var assetPaths =
             context.AdditionalTextsProvider.Combine(projectDir)
                    .Select(static (pair, _) => Resolve(pair.Left, pair.Right));
-        var projectInfo = assemblyName.Combine(rootNamespace).Combine(projectDir);
+        var assetProvider = context.AnalyzerConfigOptionsProvider.Select(
+            static (config, _) => config.GlobalOptions.TryGetValue("build_property.TmlBuildAssetProvider", out var name) && !string.IsNullOrWhiteSpace(name)
+                ? name.Trim()
+                : null
+        );
+        var projectInfo = assemblyName.Combine(rootNamespace).Combine(projectDir.Combine(assetProvider));
         var manifestPath = context.AnalyzerConfigOptionsProvider.Select(
             static (config, _) => config.GlobalOptions.TryGetValue("build_property.TmlBuildGeneratorManifest", out var path) ? path : null
         );
@@ -99,8 +104,8 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
             assets.Collect().Combine(manifests.Collect()).Combine(projectInfo),
             static (ctx, inputs) =>
             {
-                var ((assets, manifests), ((assemblyName, rootNamespace), directory)) = inputs;
-                Generate(ctx, assets, manifests, assemblyName, rootNamespace, directory);
+                var ((assets, manifests), ((assemblyName, rootNamespace), (directory, provider))) = inputs;
+                Generate(ctx, assets, manifests, assemblyName, rootNamespace, directory, provider);
             }
         );
     }
@@ -125,7 +130,8 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
         ImmutableArray<string> manifests,
         string assemblyName,
         string rootNamespace,
-        string directory
+        string directory,
+        string? assetProvider
     )
     {
         using var extensions = new AssetExtensions(output);
@@ -146,7 +152,10 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
             files.OrderBy(file => file.RelativeOrFullPath, StringComparer.Ordinal)
                  .Where(file => seen.Add(file.RelativeOrFullPath))
                  .ToList().AsReadOnly();
-        var context = new AssetGenerationContext(assemblyName, rootNamespace, directory, inputs, token);
+        var context = new AssetGenerationContext(assemblyName, rootNamespace, directory, inputs, token)
+        {
+            AssetProvider = assetProvider,
+        };
         var root = new Node();
         foreach (var file in inputs)
         {

@@ -38,12 +38,15 @@ internal sealed class SoundGenerator : AssetGenerator
     {
         var sb = new StringBuilder();
 
-        sb.AppendLine($"{indent}public const string KEY = {asset.KeyLiteral};");
+        sb.AppendLine(asset.GenerateKeyAccessor(indent));
         sb.AppendLine();
 
         if (IsMusic(asset.Path.RelativeOrFullPath))
         {
-            var addMusicPath = SymbolDisplay.FormatLiteral(Path.ChangeExtension(asset.Path.RelativeOrFullPath, null), true);
+            var addMusicPath = asset.Context.AssetProvider is null
+                ? SymbolDisplay.FormatLiteral(Path.ChangeExtension(asset.Path.RelativeOrFullPath, null), true)
+                : "KEY[(mod.Name.Length + 1)..]";
+
             sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
             sb.AppendLine($"{indent}private sealed partial class Loader : global::Terraria.ModLoader.ILoadable");
             sb.AppendLine($"{indent}{{");

@@ -25,6 +25,7 @@
         <TmlBuildSupportsModReferences>true</TmlBuildSupportsModReferences>
         <TmlBuildMod Condition="'$(TmlBuildBootstrapPlugin)' == 'true'">false</TmlBuildMod>
         <TmlBuildMod Condition="'$(TmlBuildMod)' == ''">true</TmlBuildMod>
+        <TmlBuildIncludeSourceGenerators Condition="'$(TmlBuildIncludeSourceGenerators)' == '' AND '$(TmlBuildAssetProvider)' != '' AND '$(TmlBuildMod)' != 'true'">true</TmlBuildIncludeSourceGenerators>
         <TmlBuildUseShaderCompile Condition="'$(TmlBuildUseShaderCompile)' == ''">$(TmlBuildMod)</TmlBuildUseShaderCompile>
         <TmlBuildUseLocalizationCompiler Condition="'$(TmlBuildUseLocalizationCompiler)' == ''">$(TmlBuildMod)</TmlBuildUseLocalizationCompiler>
         <TmlBuildPackageMod Condition="'$(TmlBuildPackageMod)' == ''">$(TmlBuildMod)</TmlBuildPackageMod>
@@ -100,7 +101,7 @@
     <!-- Include relevant non-code files. -->
     <ItemGroup>
         <!-- build manifests -->
-        <AdditionalFiles Include="build.txt"/>
+        <AdditionalFiles Include="build.txt" Condition="'$(TmlBuildMod)' == 'true' OR Exists('build.txt')"/>
         <!-- <AdditionalFiles Include="TML.Mod.toml"/> -->
 
         <!-- localization -->
@@ -151,6 +152,7 @@
     <ItemGroup Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'">
         <ProjectReference Include="@(TmlAssetGeneratorProject)" OutputItemType="TmlAssetGenerator"/>
         <CompilerVisibleProperty Include="TmlBuildGeneratorManifest"/>
+        <CompilerVisibleProperty Include="TmlBuildAssetProvider" Condition="'$(TmlBuildMod)' != 'true'"/>
     </ItemGroup>
     <Target Name="PrepareTmlAssetGenerators" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile"
             DependsOnTargets="ResolveProjectReferences" Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'">
