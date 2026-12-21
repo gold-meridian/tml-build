@@ -14,7 +14,7 @@ Extension projects should be kept outside the source directories of any mod. For
 ```json
 {
   "msbuild-sdks": {
-    "Tomat.Terraria.ModLoader.Sdk": "2.1.3"
+    "Tomat.Terraria.ModLoader.Sdk": "2.2.0"
   }
 }
 ```

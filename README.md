@@ -48,7 +48,7 @@ And pin the SDK version in `global.json` file in your project's root:
 ```json
 {
   "msbuild-sdks": {
-    "Tomat.Terraria.ModLoader.Sdk": "2.1.3"
+    "Tomat.Terraria.ModLoader.Sdk": "2.2.0"
   }
 }
 ```
