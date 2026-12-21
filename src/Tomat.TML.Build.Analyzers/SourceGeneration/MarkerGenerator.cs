@@ -41,7 +41,7 @@ public sealed class MarkerGenerator : IIncrementalGenerator
                     $$"""
                       #nullable enable
 
-                      namespace {{assemblyName}};
+                      namespace {{NameSanitizer.ToValidNamespace(assemblyName)}};
 
                       [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
                       file static class __TmlBuildMarker

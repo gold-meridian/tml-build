@@ -1,4 +1,6 @@
-﻿namespace Tomat.TML.Build.Analyzers.SourceGeneration;
+﻿using System;
+
+namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
 internal sealed class TextureGenerator : IAssetGenerator
 {
@@ -9,8 +11,8 @@ internal sealed class TextureGenerator : IAssetGenerator
 
     public bool Eligible(AssetPath path)
     {
-        return path.RelativeOrFullPath.EndsWith(".png") ||
-               path.RelativeOrFullPath.EndsWith(".rawimg");
+        return path.RelativeOrFullPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            || path.RelativeOrFullPath.EndsWith(".rawimg", StringComparison.OrdinalIgnoreCase);
     }
 
     public string GenerateCode(string assemblyName, AssetFile asset, string indent)

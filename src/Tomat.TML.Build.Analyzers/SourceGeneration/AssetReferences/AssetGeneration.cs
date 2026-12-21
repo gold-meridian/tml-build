@@ -130,7 +130,7 @@ public interface IAssetGenerator
 
 public abstract class AssetGenerator : IAssetGenerator
 {
-    public virtual IReadOnlyList<string> ReservedMemberNames => ["KEY", "Asset", "lazy"];
+    public virtual IReadOnlyList<string> ReservedMemberNames => ["KEY", "Asset", "get_Asset", "lazy"];
 
     public abstract bool Eligible(AssetPath path);
 

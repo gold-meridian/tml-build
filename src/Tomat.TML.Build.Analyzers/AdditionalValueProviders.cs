@@ -1,5 +1,4 @@
-﻿using System;
-using System.Threading;
+﻿using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
@@ -38,7 +37,8 @@ public static class AdditionalValueProviders
         )
         {
             var (rootNamespace, compilation) = tuple;
-            return rootNamespace ?? compilation.AssemblyName ?? throw new InvalidOperationException("Could not get root namespace (or AssemblyName fallback) for compilation");
+            var name = string.IsNullOrWhiteSpace(rootNamespace) ? compilation.AssemblyName : rootNamespace;
+            return NameSanitizer.ToValidNamespace(name ?? "_");
         }
     }
 }

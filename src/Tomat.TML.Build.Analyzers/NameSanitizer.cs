@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Tomat.TML.Build.Analyzers;
 
@@ -16,86 +17,29 @@ public static class NameSanitizer
 
     private const int max_identifier_length = 200;
 
-    private static readonly HashSet<string> csharp_keywords = new(StringComparer.Ordinal)
+    internal static string ToValidNamespace(string name)
     {
-        "abstract",
-        "as",
-        "base",
-        "bool",
-        "break",
-        "byte",
-        "case",
-        "catch",
-        "char",
-        "checked",
-        "class",
-        "const",
-        "continue",
-        "decimal",
-        "default",
-        "delegate",
-        "do",
-        "double",
-        "else",
-        "enum",
-        "event",
-        "explicit",
-        "extern",
-        "false",
-        "finally",
-        "fixed",
-        "float",
-        "for",
-        "foreach",
-        "goto",
-        "if",
-        "implicit",
-        "in",
-        "int",
-        "interface",
-        "internal",
-        "is",
-        "lock",
-        "long",
-        "namespace",
-        "new",
-        "null",
-        "object",
-        "operator",
-        "out",
-        "override",
-        "params",
-        "private",
-        "protected",
-        "public",
-        "readonly",
-        "ref",
-        "return",
-        "sbyte",
-        "sealed",
-        "short",
-        "sizeof",
-        "stackalloc",
-        "static",
-        "string",
-        "struct",
-        "switch",
-        "this",
-        "throw",
-        "true",
-        "try",
-        "typeof",
-        "uint",
-        "ulong",
-        "unchecked",
-        "unsafe",
-        "ushort",
-        "using",
-        "virtual",
-        "void",
-        "volatile",
-        "while",
-    };
+        var parts = name.Split('.');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            if (part.StartsWith("@", StringComparison.Ordinal) && SyntaxFacts.IsValidIdentifier(part[1..]))
+            {
+                continue;
+            }
+
+            if (SyntaxFacts.GetKeywordKind(part) != SyntaxKind.None)
+            {
+                parts[i] = "@" + part;
+            }
+            else if (!SyntaxFacts.IsValidIdentifier(part))
+            {
+                parts[i] = ToValidIdentifier(part);
+            }
+        }
+
+        return string.Join(".", parts);
+    }
 
     /// <summary>
     ///     Transforms an arbitrary, <paramref name="raw"/> input into a legal,
@@ -127,7 +71,7 @@ public static class NameSanitizer
             normalized = normalized[..max_identifier_length];
         }
 
-        if (csharp_keywords.Contains(normalized))
+        if (SyntaxFacts.GetKeywordKind(normalized) != SyntaxKind.None || normalized is "file" or "required" or "scoped")
         {
             normalized = '_' + normalized;
         }

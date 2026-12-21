@@ -21,7 +21,7 @@ public sealed class ModImplGenerator : IIncrementalGenerator
         var enabledProvider = context.AnalyzerConfigOptionsProvider.Select(
             static (config, _) =>
                 config.GlobalOptions.TryGetValue("build_property.TmlBuildUseDefaultModImpl", out var enabled)
-             && enabled == "true"
+             && bool.TryParse(enabled, out var value) && value
         );
 
         /*

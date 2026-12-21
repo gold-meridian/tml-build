@@ -137,7 +137,12 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
         var token = output.CancellationToken;
         var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var seen = new HashSet<string>(comparer);
-        var inputs = files.Where(file => seen.Add(file.RelativeOrFullPath)).ToList().AsReadOnly();
+        // Make sure identifiers are in a stable order to avoid possible
+        // differences in generated stable names.
+        var inputs =
+            files.OrderBy(file => file.RelativeOrFullPath, StringComparer.Ordinal)
+                 .Where(file => seen.Add(file.RelativeOrFullPath))
+                 .ToList().AsReadOnly();
         var context = new AssetGenerationContext(assemblyName, rootNamespace, directory, inputs, token);
         var root = new Node();
         foreach (var file in inputs)
@@ -172,7 +177,7 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
         sb.AppendLine();
         sb.AppendLine("#pragma warning disable CS8981");
         sb.AppendLine();
-        sb.AppendLine($"global using static {rootNamespace}.Core.AssetReferences;");
+        sb.AppendLine($"global using static global::{rootNamespace}.Core.AssetReferences;");
         sb.AppendLine();
         sb.AppendLine($"namespace {rootNamespace}.Core;");
         sb.AppendLine();
@@ -261,10 +266,10 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
         return file.Generator switch
         {
             AssetGenerator custom => custom.ReservedMemberNames,
-            EffectGenerator => ["KEY", "Asset", "lazy", "Parameters"],
-            SoundGenerator when file.Path.RelativeOrFullPath.Contains("Music") => ["KEY", "Asset", "lazy", "Loader", "Slot"],
-            SoundGenerator => ["KEY", "Asset"],
-            _ => ["KEY", "Asset", "lazy"],
+            EffectGenerator => ["KEY", "Asset", "get_Asset", "lazy", "Parameters"],
+            SoundGenerator when file.Path.RelativeOrFullPath.Contains("Music") => ["KEY", "Asset", "get_Asset", "lazy", "Loader", "Slot", "get_Slot"],
+            SoundGenerator => ["KEY", "Asset", "get_Asset"],
+            _ => ["KEY", "Asset", "get_Asset", "lazy"],
         };
     }
 }
