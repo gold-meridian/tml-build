@@ -52,12 +52,13 @@ internal sealed class SoundGenerator : AssetGenerator
             sb.AppendLine(
                 $$"""
                   {{indent}}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
+                  {{indent}}[global::Terraria.ModLoader.AutoloadAttribute(Side = global::Terraria.ModLoader.ModSide.Client)]
                   {{indent}}private sealed partial class Loader : global::Terraria.ModLoader.ILoadable
                   {{indent}}{
                   {{indent}}    public void Load(global::Terraria.ModLoader.Mod mod)
                   {{indent}}    {
                   {{indent}}        var path = {{addMusicPath}};
-                  {{indent}}        if (mod.MusicAutoloadingEnabled && !global::Terraria.Main.dedServ
+                  {{indent}}        if (mod.MusicAutoloadingEnabled
                   {{indent}}         && (path.StartsWith("Music/", global::System.StringComparison.Ordinal) || path.Contains("/Music/"))
                   {{indent}}         && mod.RootContentSource.GetExtension(path) is ".mp3" or ".ogg" or ".wav")
                   {{indent}}        {
