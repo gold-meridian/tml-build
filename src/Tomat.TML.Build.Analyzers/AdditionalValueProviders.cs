@@ -9,6 +9,32 @@ namespace Tomat.TML.Build.Analyzers;
 /// </summary>
 public static class AdditionalValueProviders
 {
+    public static void RegisterGlobalUsingStatic(
+        IncrementalGeneratorInitializationContext context,
+        IncrementalValueProvider<string> rootNamespace,
+        string typeName
+    )
+    {
+        var property = $"build_property.TmlBuildGlobalUsing{typeName}";
+        var enabled = context.AnalyzerConfigOptionsProvider.Select(
+            (config, _) => !config.GlobalOptions.TryGetValue(property, out var value)
+                        || !bool.TryParse(value, out var parsed)
+                        || parsed
+        );
+
+        context.RegisterSourceOutput(
+            rootNamespace.Combine(enabled),
+            (ctx, inputs) =>
+            {
+                var (ns, emit) = inputs;
+                if (emit)
+                {
+                    ctx.AddSource($"{typeName}.GlobalUsings.g.cs", $"global using static global::{ns}.Core.{typeName};\n");
+                }
+            }
+        );
+    }
+
     /// <summary>
     ///     Gets the root namespace of a project, or the assembly name if the
     ///     root namespace cannot be resolved.

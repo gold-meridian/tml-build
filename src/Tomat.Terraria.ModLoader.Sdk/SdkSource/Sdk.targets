@@ -31,6 +31,8 @@
         <TmlBuildPackageMod Condition="'$(TmlBuildPackageMod)' == ''">$(TmlBuildMod)</TmlBuildPackageMod>
         <TmlBuildIncludeSourceGenerators Condition="'$(TmlBuildIncludeSourceGenerators)' == ''">$(TmlBuildMod)</TmlBuildIncludeSourceGenerators>
         <TmlBuildGenerateLaunchSettings Condition="'$(TmlBuildGenerateLaunchSettings)' == ''">$(TmlBuildMod)</TmlBuildGenerateLaunchSettings>
+        <TmlBuildGlobalUsingAssetReferences Condition="'$(TmlBuildGlobalUsingAssetReferences)' == ''">true</TmlBuildGlobalUsingAssetReferences>
+        <TmlBuildGlobalUsingLocalizationReferences Condition="'$(TmlBuildGlobalUsingLocalizationReferences)' == ''">true</TmlBuildGlobalUsingLocalizationReferences>
         <TmlBuildUseDefaultModImpl Condition="'$(TmlBuildUseDefaultModImpl)' == ''">false</TmlBuildUseDefaultModImpl>
 
         <!-- Manually set here since it's locked behind BuildMod in tML. -->
@@ -152,6 +154,8 @@
     <ItemGroup Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'">
         <ProjectReference Include="@(TmlAssetGeneratorProject)" OutputItemType="TmlAssetGenerator"/>
         <CompilerVisibleProperty Include="TmlBuildGeneratorManifest"/>
+        <CompilerVisibleProperty Include="TmlBuildGlobalUsingAssetReferences"/>
+        <CompilerVisibleProperty Include="TmlBuildGlobalUsingLocalizationReferences"/>
         <CompilerVisibleProperty Include="TmlBuildAssetProvider" Condition="'$(TmlBuildMod)' != 'true'"/>
     </ItemGroup>
     <Target Name="PrepareTmlAssetGenerators" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile"

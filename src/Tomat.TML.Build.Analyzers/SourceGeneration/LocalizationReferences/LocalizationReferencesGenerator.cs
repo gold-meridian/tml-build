@@ -68,6 +68,10 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
             context.AnalyzerConfigOptionsProvider,
             context.CompilationProvider
         );
+        {
+            AdditionalValueProviders.RegisterGlobalUsingStatic(context, rootNamespaceProvider, "LocalizationReferences");
+        }
+
         var keysByFile =
             context.AdditionalTextsProvider
                    .Where(static file => file.Path.EndsWith(".hjson", StringComparison.OrdinalIgnoreCase))
@@ -197,8 +201,6 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
         return
             $$"""
               #nullable enable
-
-              global using static global::{{rootNamespace}}.Core.LocalizationReferences;
 
               namespace {{rootNamespace}}.Core;
 

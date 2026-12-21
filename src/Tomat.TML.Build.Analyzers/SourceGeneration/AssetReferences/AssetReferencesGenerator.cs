@@ -72,6 +72,10 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
             context.AnalyzerConfigOptionsProvider,
             context.CompilationProvider
         );
+        {
+            AdditionalValueProviders.RegisterGlobalUsingStatic(context, rootNamespace, "AssetReferences");
+        }
+
         var projectDir = context.AnalyzerConfigOptionsProvider.Select(
             static (config, _) =>
             {
@@ -188,8 +192,6 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
         sb.AppendLine("#nullable enable");
         sb.AppendLine();
         sb.AppendLine("#pragma warning disable CS8981");
-        sb.AppendLine();
-        sb.AppendLine($"global using static global::{rootNamespace}.Core.AssetReferences;");
         sb.AppendLine();
         sb.AppendLine($"namespace {rootNamespace}.Core;");
         sb.AppendLine();
