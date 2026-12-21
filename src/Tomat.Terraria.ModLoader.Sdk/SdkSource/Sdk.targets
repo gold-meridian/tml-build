@@ -296,6 +296,16 @@
     <!-- Package the most post-build into a .tmod file. -->
     <UsingTask TaskName="PackageModTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
     <Target Name="PackageMod" AfterTargets="Build" Condition="'$(TmlBuildPackageMod)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
+        <!-- Collect source asset locations to register for hot reloading. -->
+        <PropertyGroup>
+            <_TmlAssetSourceFile>$(MSBuildProjectDirectory)/obj/$(AssemblyName).tmlassets</_TmlAssetSourceFile>
+        </PropertyGroup>
+        <WriteLinesToFile File="$(_TmlAssetSourceFile)" Condition="'@(TmlAssetSource)' != '' OR Exists('$(_TmlAssetSourceFile)')"
+                          Lines="@(TmlAssetSource->'%(AssemblyName)|%(Provider)|%(FullPath)')" WriteOnlyWhenDifferent="true" Overwrite="true"/>
+        <ItemGroup Condition="'@(TmlAssetSource)' != ''">
+            <FileWrites Include="$(_TmlAssetSourceFile)"/>
+        </ItemGroup>
+
         <PackageModTask ModReferences="@(TmlModReference)"
                         DllReferences="@(TmlDllReference)"
                         ModResources="@(TmlModResource)"
