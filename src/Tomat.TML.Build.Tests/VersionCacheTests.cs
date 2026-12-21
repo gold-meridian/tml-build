@@ -324,6 +324,7 @@ public class VersionCacheTests
     }
 
     [Test]
+    [Platform("Win")]
     public async Task AliasPublicationWaitsForAnOpenImport()
     {
         var cache = LocalCache();
@@ -365,6 +366,38 @@ public class VersionCacheTests
             }
         );
         Assert.That(Directory.GetFiles(root, "*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    public async Task AliasPublicationKeepsTheFileReadableDuringReplacement()
+    {
+        var cache = LocalCache();
+        VersionManager.WriteAliasProps(logger, cache with { StableVersion = stable });
+
+        using var done = new CancellationTokenSource();
+        var reader = Task.Run(
+            () =>
+            {
+                while (!done.IsCancellationRequested)
+                {
+                    Assert.That(ReadStableAlias(), Is.AnyOf(stable.ToString(), preview.ToString()));
+                    Thread.SpinWait(1000);
+                }
+            }
+        );
+
+        try
+        {
+            for (var i = 0; i < 30; i++)
+            {
+                VersionManager.WriteAliasProps(logger, cache with { StableVersion = i % 2 == 0 ? preview : stable });
+            }
+        }
+        finally
+        {
+            await done.CancelAsync();
+            await reader;
+        }
     }
 
     private string AliasPath => Path.Combine(root, "version-aliases.props");

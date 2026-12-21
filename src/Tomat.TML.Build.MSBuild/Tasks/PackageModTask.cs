@@ -290,7 +290,7 @@ public sealed class PackageModTask : BaseTask
             }
 
             enabled.Add(modName);
-            CacheFiles.Publish(enabledPath, x => File.WriteAllText(x, JsonConvert.SerializeObject(enabled, Formatting.Indented)));
+            CacheFiles.Publish(enabledPath, x => File.WriteAllText(x, JsonConvert.SerializeObject(enabled, Formatting.Indented)), sharedReaders: true);
         }
         catch (Exception e)
         {

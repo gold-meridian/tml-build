@@ -31,12 +31,17 @@ internal static class CacheFiles
             : ex.HResult is 11 or 35;
     }
 
-    public static void Publish(string path, Action<string> write)
+    public static void Publish(string path, Action<string> write, bool sharedReaders = false)
     {
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             write(temp);
+            if (sharedReaders && WindowsFileLinks.TryPublish(temp, path))
+            {
+                return;
+            }
+
             if (File.Exists(path))
             {
                 // Keep readable for MSBuild.

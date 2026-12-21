@@ -253,7 +253,7 @@ public static class VersionManager
             return;
         }
 
-        CacheFiles.Publish(path, x => File.WriteAllText(x, content));
+        CacheFiles.Publish(path, x => File.WriteAllText(x, content), sharedReaders: true);
     }
 
     private static VersionCache ResolveVersions(VersionCache cache)
