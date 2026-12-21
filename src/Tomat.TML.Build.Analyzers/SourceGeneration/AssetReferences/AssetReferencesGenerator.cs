@@ -18,7 +18,7 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
 
         public List<(AssetFile File, string? Variant)> Files { get; } = [];
 
-        public Dictionary<(IAssetGenerator, string), VariantData> Variants { get; } = new();
+        public Dictionary<(IAssetGenerator, string), SortedSet<int>> Variants { get; } = new();
 
         public void Add(AssetFile file)
         {
@@ -48,11 +48,12 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
                 {
                     variant = match.Groups[1].Value;
                     var key = (file.Generator, variant);
+                    if (!node.Variants.TryGetValue(key, out var indices))
                     {
-                        node.Variants[key] = node.Variants.TryGetValue(key, out var range)
-                            ? new VariantData(Math.Min(range.Start, index), Math.Max(range.End, index))
-                            : new VariantData(index, index);
+                        node.Variants.Add(key, indices = []);
                     }
+
+                    indices.Add(index);
                 }
             }
 
@@ -60,7 +61,9 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
         }
     }
 
-    private static readonly Regex variant_suffix = new("^(.*[^0-9])([0-9]+)$", RegexOptions.Compiled);
+    // TODO: tML doesn't supported 0-padded numbers so let's not allow it at all
+    //       for now.  It'd be good to make it configurable per-generator later.
+    private static readonly Regex variant_suffix = new("^(.*[^0-9])(0|[1-9][0-9]*)$", RegexOptions.Compiled);
 
     void IIncrementalGenerator.Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -202,9 +205,15 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
                 try
                 {
                     var name = AllocateName(file);
-                    if (variant is not null && node.Variants.TryGetValue((file.Generator, variant), out var data))
+                    if (variant is not null && node.Variants.TryGetValue((file.Generator, variant), out var indices))
                     {
                         node.Variants.Remove((file.Generator, variant));
+
+                        var data = new VariantData(indices.Min, indices.Max);
+                        if (indices.Count != data.Count)
+                        {
+                            data = data with { SparseIndices = indices };
+                        }
 
                         var group = file with
                         {

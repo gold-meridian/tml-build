@@ -12,6 +12,8 @@ namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 public readonly record struct VariantData(int Start, int End)
 {
     public int Count => End - Start + 1;
+
+    internal IReadOnlyCollection<int>? SparseIndices { get; init; }
 }
 
 /// <summary>

@@ -66,7 +66,12 @@ internal sealed class SoundGenerator : AssetGenerator
         }
         else
         {
-            var variantSyntax = asset.Variants.HasValue ? $", {asset.Variants.Value.Start}, {asset.Variants.Value.Count}" : "";
+            var variantSyntax = asset.Variants switch
+            {
+                { SparseIndices: { } indices } => $", new int[] {{ {string.Join(", ", indices)} }}",
+                { } range => $", {range.Start}, {range.Count}",
+                null => "",
+            };
             sb.AppendLine($"{indent}public static global::Terraria.Audio.SoundStyle Asset => new global::Terraria.Audio.SoundStyle(KEY{variantSyntax});");
         }
 
