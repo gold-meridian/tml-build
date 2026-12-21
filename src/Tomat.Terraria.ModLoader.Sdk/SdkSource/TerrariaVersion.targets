@@ -16,9 +16,11 @@
 
     <UsingTask TaskName="TerrariaVersionTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
     <Target Name="DefineTerrariaVersionConstants" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile"
-            Condition="'$(TerrariaVersion)' != '' OR ('$(tMLPath)' != '' AND Exists('$(tMLSteamPath)$(tMLPath)'))">
-        <TerrariaVersionTask GameVersion="$(TerrariaVersion)" GameAssembly="$(tMLSteamPath)$(tMLPath)" Defines="@(TmlDefine)">
+            Condition="'$(TerrariaVersion)' != '' OR '$(_TmlGame)' != '' OR ('$(TmlVersionResolved)' != '' AND '@(TmlDefine)' != '')">
+        <TerrariaVersionTask GameVersion="$(TerrariaVersion)" GameAssembly="$(_TmlGame)"
+                             TmlVersionResolved="$(TmlVersionResolved)" Defines="@(TmlDefine)">
             <Output TaskParameter="GameVersion" PropertyName="TerrariaVersion"/>
+            <Output TaskParameter="TmlVersionResolved" PropertyName="TmlVersionResolved"/>
             <Output TaskParameter="Symbols" ItemName="_TerrariaSymbol"/>
         </TerrariaVersionTask>
         <PropertyGroup>

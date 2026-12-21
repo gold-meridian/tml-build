@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Tomat.TML.Build.Common;
 
-internal sealed class TerrariaVersion(string text)
+internal sealed class NumericVersion(string text)
 {
     private readonly int[] parts = ParseParts(text, prefix: false);
 
@@ -13,7 +13,7 @@ internal sealed class TerrariaVersion(string text)
         var components = text.Trim().Split('.');
         if (!prefix && components.Length < 2)
         {
-            throw new FormatException($"Invalid Terraria version '{text}', expected at least two dot-separated parts");
+            throw new FormatException($"Invalid version '{text}', expected at least two dot-separated parts");
         }
 
         var result = new int[components.Length];
@@ -33,7 +33,7 @@ internal sealed class TerrariaVersion(string text)
         return string.Join(".", parts);
     }
 
-    public int CompareTo(TerrariaVersion other)
+    public int CompareTo(NumericVersion other)
     {
         // Unlike System.Version, treat missing components as equal to 0.
         for (var i = 0; i < Math.Max(parts.Length, other.parts.Length); i++)
@@ -53,7 +53,7 @@ internal sealed class TerrariaVersion(string text)
         constraint = constraint.Trim();
         if (constraint.Length == 0)
         {
-            throw new FormatException("Specify a TerrariaVersion such as 1.4.4.9, 1.4.4.* or [1.4.4,1.4.5)");
+            throw new FormatException("Specify a version, a wildcard or a version range");
         }
 
         if (constraint[0] is '[' or '(')
@@ -68,7 +68,7 @@ internal sealed class TerrariaVersion(string text)
 
         if (!constraint.EndsWith(".*", StringComparison.Ordinal))
         {
-            return CompareTo(new TerrariaVersion(constraint)) == 0;
+            return CompareTo(new NumericVersion(constraint)) == 0;
         }
 
         var prefix = ParseParts(constraint[..^2], prefix: true);
@@ -87,7 +87,7 @@ internal sealed class TerrariaVersion(string text)
     {
         if (range.Length < 3 || range[^1] is not (']' or ')'))
         {
-            throw new FormatException("Expected a version range such as [1.4.4.8,1.4.5)");
+            throw new FormatException("Expected a closing bracket or parenthesis for the version range");
         }
 
         var bounds = range[1..^1].Split(',');
@@ -95,7 +95,7 @@ internal sealed class TerrariaVersion(string text)
         var includeMax = range[^1] == ']';
         if (bounds.Length == 1 && includeMin && includeMax)
         {
-            return CompareTo(new TerrariaVersion(bounds[0])) == 0;
+            return CompareTo(new NumericVersion(bounds[0])) == 0;
         }
 
         if (bounds.Length != 2)
@@ -103,8 +103,8 @@ internal sealed class TerrariaVersion(string text)
             throw new FormatException("Specify two comma-separated version bounds or one exact version in brackets");
         }
 
-        var min = string.IsNullOrWhiteSpace(bounds[0]) ? null : new TerrariaVersion(bounds[0]);
-        var max = string.IsNullOrWhiteSpace(bounds[1]) ? null : new TerrariaVersion(bounds[1]);
+        var min = string.IsNullOrWhiteSpace(bounds[0]) ? null : new NumericVersion(bounds[0]);
+        var max = string.IsNullOrWhiteSpace(bounds[1]) ? null : new NumericVersion(bounds[1]);
         if ((min is null && max is null) || (min is null && includeMin) || (max is null && includeMax))
         {
             throw new FormatException("Use an open parenthesis for an unbounded end and specify at least one bound");
