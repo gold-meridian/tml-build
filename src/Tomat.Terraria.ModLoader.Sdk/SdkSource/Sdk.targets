@@ -11,6 +11,8 @@
              ourselves -->
         <BuildMod>false</BuildMod>
 
+        <SkipCopyBuildProduct Condition="'$(DesignTimeBuild)' == 'true' AND '$(SkipCompilerExecution)' == 'true'">true</SkipCopyBuildProduct>
+
         <!-- Fixes incremental build issues (including Hot Reload) by ommiting
              the shortened GitHub commit SHA from the assembly version.
              https://github.com/dotnet/sdk/issues/37027 -->
@@ -290,7 +292,7 @@
 
     <!-- Package the most post-build into a .tmod file. -->
     <UsingTask TaskName="PackageModTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
-    <Target Name="PackageMod" AfterTargets="Build" Condition="'$(TmlBuildPackageMod)' == 'true'">
+    <Target Name="PackageMod" AfterTargets="Build" Condition="'$(TmlBuildPackageMod)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
         <!-- all of these refs are TODO -->
         <PackageModTask PackageReferences="@(PackageReferences)"
                         ProjectReferences="@(_ResolvedProjectReferencePaths)"
@@ -309,7 +311,8 @@
     </Target>
 
     <UsingTask TaskName="CompileLocalizationTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
-    <Target Name="CompileLocalization" BeforeTargets="PreBuildEvent" Condition="'$(TmlBuildUseLocalizationCompiler)' == 'true'">
+    <Target Name="CompileLocalization" BeforeTargets="PreBuildEvent"
+            Condition="'$(TmlBuildUseLocalizationCompiler)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
         <CompileLocalizationTask CompilationUnits="@(LocalizationCompile)"
                                  ProjectDirectory="$(MSBuildProjectDirectory)"/>
     </Target>

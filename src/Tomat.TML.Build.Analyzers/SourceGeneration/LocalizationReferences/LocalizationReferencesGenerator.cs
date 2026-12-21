@@ -7,9 +7,9 @@ using System.Security;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
-using Hjson;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 using Newtonsoft.Json.Linq;
 using Tomat.TML.Build.Common.Assets.Localization;
 
@@ -38,6 +38,15 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
         internal string? MethodSummary { get; set; }
     }
 
+    private static readonly DiagnosticDescriptor invalid_localization = new(
+        "ASSETGEN002",
+        "Invalid localization file",
+        "{0}",
+        "tml-build",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
     private const int max_explicit_parameters = 16;
     private const int max_copy_depth = 64;
     private const int max_copied_characters = 1024 * 1024;
@@ -65,7 +74,15 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
                    .Select(GetKeysFromFile);
 
         context.RegisterSourceOutput(
-            keysByFile.Collect().Combine(rootNamespaceProvider),
+            keysByFile.Where(static x => x.Error is not null),
+            static (ctx, file) => ctx.ReportDiagnostic(file.Error!)
+        );
+
+        var validFiles =
+            keysByFile.Where(static x => x.Error is null)
+                      .Select(static (file, _) => (file.Culture, file.Keys));
+        context.RegisterSourceOutput(
+            validFiles.Collect().Combine(rootNamespaceProvider),
             static (ctx, inputs) =>
             {
                 var (files, rootNamespace) = inputs;
@@ -380,35 +397,35 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
         }
     }
 
-    private static (string Culture, Dictionary<string, string> Keys) GetKeysFromFile(AdditionalText file, CancellationToken token)
+    private static (string Culture, Dictionary<string, string> Keys, Diagnostic? Error) GetKeysFromFile(
+        AdditionalText file,
+        CancellationToken token
+    )
     {
         GameCultureParser.TryGetCultureAndPrefixFromPath(file.Path, out var culture, out var prefix);
-        {
-            culture ??= GameCultureParser.DEFAULT_CULTURE;
-        }
+        culture ??= GameCultureParser.DEFAULT_CULTURE;
 
         var keys = new Dictionary<string, string>();
         var text = file.GetText(token);
         if (text is null)
         {
-            return (culture, keys);
+            return (culture, keys, Report(new LocalizationError("Could not read the localization file.")));
+        }
+
+        var root = LocalizationHjson.Parse(text.ToString(), out var error);
+        if (root is null)
+        {
+            return (culture, keys, Report(error!));
         }
 
         JObject jsonObject;
         try
         {
-            if (HjsonValue.Parse(text.ToString()) is not JsonObject root)
-            {
-                return (culture, keys);
-            }
-
             jsonObject = JObject.Parse(root.ToString());
         }
-        catch (Exception e) when (e is ArgumentException or Newtonsoft.Json.JsonException or FormatException)
+        catch (Newtonsoft.Json.JsonException e)
         {
-            // Return resolved keys even if the file is invalid for a better
-            // developer experience.
-            return (culture, keys);
+            return (culture, keys, Report(new LocalizationError(e.Message)));
         }
 
         foreach (var t in jsonObject.SelectTokens("$..*"))
@@ -455,7 +472,24 @@ public sealed class LocalizationReferencesGenerator : IIncrementalGenerator
             keys[path] = value;
         }
 
-        return (culture, keys);
+        return (culture, keys, null);
+
+        Diagnostic Report(LocalizationError issue)
+        {
+            var span = default(TextSpan);
+            var positions = default(LinePositionSpan);
+            if (text is not null && issue.Line > 0)
+            {
+                var line = text.Lines[Math.Min(issue.Line, text.Lines.Count) - 1];
+                var column = Math.Max(0, Math.Min(issue.Column - 1, line.Span.Length));
+                {
+                    span = new TextSpan(line.Start + column, column < line.Span.Length ? 1 : 0);
+                    positions = text.Lines.GetLinePositionSpan(span);
+                }
+            }
+
+            return Diagnostic.Create(invalid_localization, Location.Create(file.Path, span, positions), issue.Message);
+        }
     }
 
     private static void ResolveCopies(Dictionary<string, string> language, CancellationToken token)

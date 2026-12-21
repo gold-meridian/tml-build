@@ -33,6 +33,7 @@
         <AdditionalFiles Include="AnalyzerReleases.Unshipped.md"/>
 
         <Compile Include="..\Tomat.TML.Build.Common\Assets\Localization\GameCultureParser.cs"/>
+        <Compile Include="..\Tomat.TML.Build.Common\Assets\Localization\LocalizationHjson.cs"/>
     </ItemGroup>
 
 </Project>
