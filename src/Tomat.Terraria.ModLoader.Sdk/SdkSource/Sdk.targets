@@ -58,10 +58,13 @@
         <TmlRestoreTask TmlVersion="$(TmlVersion)"
                         CacheDir="$(TmlBuildCacheDir)"
                         AliasPropsFile="$(TmlBuildAliasPropsFile)">
+            <Output TaskParameter="ReleaseVersion" PropertyName="_TmlRestoredRelease"/>
             <Output TaskParameter="TargetsPath" PropertyName="_TmlRestoredTargets"/>
             <Output TaskParameter="GameAssembly" PropertyName="_TmlRestoredGame"/>
             <Output TaskParameter="GameVersion" PropertyName="_RestoredTerrariaVersion"/>
         </TmlRestoreTask>
+        <WriteLinesToFile Condition="'$(_TmlRestoredRelease)' != ''" File="$(_TmlReleasePathPrefix)$(_TmlRestoredRelease).txt"
+                          Lines="$([System.IO.Path]::GetDirectoryName('$(_TmlRestoredTargets)'))" Overwrite="true" WriteOnlyWhenDifferent="true"/>
         <PropertyGroup Condition="'$(_TmlRestoredGame)' != ''">
             <_RestoredVersionFile>$(_TerrariaVersionPrefix).$([MSBuild]::StableStringHash('$(_TmlRestoredGame)')).txt</_RestoredVersionFile>
             <_RestoredGameStamp>$([System.IO.File]::GetLastWriteTime('$(_TmlRestoredGame)').ToUniversalTime().Ticks)</_RestoredGameStamp>

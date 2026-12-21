@@ -143,16 +143,32 @@ public class VersionCacheTests
         Assert.That(VersionManager.ReadCachedVersions(root).LastUpdated, Is.EqualTo(DateTime.MinValue));
     }
 
-    [TestCase("tModLoader.dll")]
-    [TestCase("tMLMod.targets")]
-    public void EmptyFileInvalidatesInstallation(string file)
+    [TestCase("tModLoader.dll", "")]
+    [TestCase("tModLoader.dll", "broken")]
+    [TestCase("tMLMod.targets", "")]
+    [TestCase("tMLMod.targets", "<Project>")]
+    [TestCase("tMLMod.targets", "<Other/>")]
+    public void DamagedFileInvalidatesInstallation(string file, string content)
     {
         var cache = LocalCache();
         var path = Path.Combine(cache.ExtractDir, stable.ToString());
         Directory.CreateDirectory(path);
-        File.WriteAllText(Path.Combine(path, "tModLoader.dll"), "test assembly");
+        CopyAssembly(path);
         File.WriteAllText(Path.Combine(path, "tMLMod.targets"), "<Project/>");
-        File.WriteAllBytes(Path.Combine(path, file), []);
+        File.WriteAllText(Path.Combine(path, file), content);
+
+        Assert.That(cache.IsVersionExtracted(stable), Is.False);
+    }
+
+    [Test]
+    [Platform("Win")]
+    public void NativeImageDoesNotCountAsAGameAssembly()
+    {
+        var cache = LocalCache();
+        var path = Path.Combine(cache.ExtractDir, stable.ToString());
+        Directory.CreateDirectory(path);
+        File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), Path.Combine(path, "tModLoader.dll"));
+        File.WriteAllText(Path.Combine(path, "tMLMod.targets"), "<Project/>");
 
         Assert.That(cache.IsVersionExtracted(stable), Is.False);
     }
@@ -243,7 +259,7 @@ public class VersionCacheTests
         await File.WriteAllTextAsync(Path.Combine(path, "tMLMod.targets"), "<Project/>");
         Assert.That(cache.IsVersionExtracted(stable), Is.False);
 
-        await File.WriteAllTextAsync(Path.Combine(path, "tModLoader.dll"), "test assembly");
+        CopyAssembly(path);
         var resolved = await VersionManager.EnsureVersionReadyAsync(logger, cache, "v2026.09.3.1");
 
         Assert.Multiple(
@@ -268,11 +284,15 @@ public class VersionCacheTests
         Directory.CreateDirectory(legacy);
 
         await File.WriteAllTextAsync(Path.Combine(legacy, "tMLMod.targets"), "<Project/>");
-        await File.WriteAllTextAsync(Path.Combine(legacy, "tModLoader.dll"), "old");
+        CopyAssembly(legacy);
         await File.WriteAllTextAsync(Path.Combine(current, "tMLMod.targets"), "<Project/>");
         Assert.That(cache.GetVersionExtractDir(stable), Is.EqualTo(legacy));
 
-        await File.WriteAllTextAsync(Path.Combine(current, "tModLoader.dll"), "new");
+        await File.WriteAllTextAsync(Path.Combine(current, "tModLoader.dll"), "broken");
+        await VersionManager.EnsureVersionReadyAsync(logger, cache, stable.ToString());
+        Assert.That(cache.GetTargetsPath(stable), Is.EqualTo(Path.Combine(legacy, "tMLMod.targets")));
+
+        CopyAssembly(current);
         Assert.That(cache.GetVersionExtractDir(stable), Is.EqualTo(current));
     }
 
@@ -352,6 +372,11 @@ public class VersionCacheTests
     private string ReadStableAlias()
     {
         return XDocument.Load(AliasPath).Root!.Element("PropertyGroup")!.Element("TmlVersionStable")!.Value;
+    }
+
+    private static void CopyAssembly(string directory)
+    {
+        File.Copy(typeof(VersionCacheTests).Assembly.Location, Path.Combine(directory, "tModLoader.dll"), overwrite: true);
     }
 
     private VersionCache LocalCache()

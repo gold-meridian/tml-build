@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml;
 using Tomat.TML.Build.Common.Utilities;
 
 namespace Tomat.TML.Build.Common;
@@ -68,16 +69,19 @@ public readonly record struct VersionCache(
     /// </summary>
     public string GetVersionExtractDir(ModLoaderVersion version)
     {
-        var current = Path.Combine(ExtractDir, version.ToString());
-        return FindInstallation(current)
-            ?? FindInstallation(Path.Combine(RootDirectory, version.ToString()))
-            ?? current;
+        return FindRelease(version) ?? Path.Combine(ExtractDir, version.ToString());
+    }
+
+    private string? FindRelease(ModLoaderVersion version)
+    {
+        return FindInstallation(Path.Combine(ExtractDir, version.ToString()))
+            ?? FindInstallation(Path.Combine(RootDirectory, version.ToString()));
     }
 
     public string? GetTargetsPath(ModLoaderVersion version)
     {
-        var path = GetVersionExtractDir(version);
-        return HasFiles(path) ? Path.Combine(path, "tMLMod.targets") : null;
+        var path = FindRelease(version);
+        return path is null ? null : Path.Combine(path, "tMLMod.targets");
     }
 
     /// <summary>
@@ -133,10 +137,11 @@ public readonly record struct VersionCache(
 
             if (FindInstallation(staging) is null)
             {
-                throw new InvalidDataException($"Missing or empty tModLoader.dll or tMLMod.targets in {url}");
+                throw new InvalidDataException($"Missing or invalid tModLoader.dll or tMLMod.targets in {url}");
             }
 
-            // TODO: for testing but probably not needed in prod
+            // Preserve the damaged installation until its replacement has been
+            // validated.
             if (Directory.Exists(destination))
             {
                 Directory.Move(destination, staging + ".incomplete");
@@ -237,13 +242,31 @@ public readonly record struct VersionCache(
 
     private static bool HasFiles(string path)
     {
-        return IsNonEmpty(Path.Combine(path, "tModLoader.dll"))
-            && IsNonEmpty(Path.Combine(path, "tMLMod.targets"));
-
-        static bool IsNonEmpty(string file)
+        var assembly = Path.Combine(path, "tModLoader.dll");
+        var targets = Path.Combine(path, "tMLMod.targets");
+        if (!File.Exists(assembly) || !File.Exists(targets))
         {
-            var info = new FileInfo(file);
-            return info is { Exists: true, Length: > 0 };
+            return false;
+        }
+
+        try
+        {
+            // Validate necessary metadata without loading the game.
+            LocalBuildRevision.GetTerrariaVersion(assembly);
+
+            using var stream = File.OpenRead(targets);
+            using var reader = XmlReader.Create(stream);
+            if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "Project")
+            {
+                return false;
+            }
+
+            reader.Skip();
+            return reader.MoveToContent() == XmlNodeType.None;
+        }
+        catch (Exception ex) when (ex is BadImageFormatException or InvalidOperationException or XmlException or FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
         }
     }
 }
