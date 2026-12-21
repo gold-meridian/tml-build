@@ -26,7 +26,12 @@ public static class ContentConverters
             return false;
         }
 
-        var raw = ToRaw(src, resourceName);
+        if (!IsPng(src, resourceName))
+        {
+            return false;
+        }
+
+        var raw = ToRaw(src);
         {
             dst.Write(raw, 0, raw.Length);
             resourceName = Path.ChangeExtension(resourceName, "rawimg");
@@ -52,22 +57,33 @@ public static class ContentConverters
         }
 
         using var stream = new MemoryStream(data, writable: false);
-        var raw = ToRaw(stream, resourceName);
+        if (!IsPng(stream, resourceName))
+        {
+            return data;
+        }
+
+        var raw = ToRaw(stream);
         {
             resourceName = Path.ChangeExtension(resourceName, "rawimg");
         }
         return raw;
     }
 
-    private static byte[] ToRaw(Stream src, string resourceName)
+    private static bool IsPng(Stream src, string resourceName)
     {
         var start = src.Position;
-        if (Image.DetectFormat(src) is not PngFormat)
+        var format = Image.DetectFormat(src);
+        src.Position = start;
+        if (format is null)
         {
             throw new InvalidDataException($"Expected PNG data for '{resourceName}'.");
         }
 
-        src.Position = start;
+        return format is PngFormat;
+    }
+
+    private static byte[] ToRaw(Stream src)
+    {
         using var image = Image.Load<Rgba32>(src, new PngDecoder());
         var raw = new byte[12 + image.Width * image.Height * 4];
         {
