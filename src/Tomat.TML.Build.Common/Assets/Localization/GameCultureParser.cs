@@ -6,10 +6,11 @@ namespace Tomat.TML.Build.Common.Assets.Localization;
 
 public static class GameCultureParser
 {
-    // Well-defined culture names, taken from Terraria.Localization.GameCulture.
+    internal const string DEFAULT_CULTURE = "en-US";
+
     public static readonly string[] KNOWN_CULTURES =
     [
-        "en-US",
+        DEFAULT_CULTURE,
         "de-DE",
         "it-IT",
         "fr-FR",
@@ -18,6 +19,9 @@ public static class GameCultureParser
         "zh-Hans",
         "pt-BR",
         "pl-PL",
+        "ja-JP",
+        "ko-KR",
+        "zh-Hant",
     ];
 
     public static bool TryGetCultureAndPrefixFromPath(
