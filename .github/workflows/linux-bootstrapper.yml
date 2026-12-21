@@ -1,0 +1,53 @@
+name: test linux bootstrapper
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build the bootstrapper for stable tModLoader
+        run: |
+          dotnet msbuild build.proj -t:Restore -p:Configuration=Release
+          dotnet build src/Tomat.TML.ClientBootstrap -c Release -p:BuildDevPlugins=false
+
+      - name: Launch a headless server and compile a mod
+        run: |
+          version=$(dotnet msbuild build.proj -nologo -getProperty:TmlVersion)
+          sdk=$(dotnet msbuild src/Tomat.TML.ClientBootstrap -nologo -getProperty:TmlBuildVersion)
+          game=$(dotnet msbuild build.proj -nologo -getProperty:TmlBuildCacheDir)versions/$version
+          natives="$PWD/src/Tomat.Terraria.ModLoader.Sdk/SdkSource/native"
+          mod="$RUNNER_TEMP/EnsureRuns"
+          save="$RUNNER_TEMP/save"
+          mkdir -p "$mod" "$save/Mods"
+          printf '%s\n' 'displayName = EnsureRuns' 'author = Test' 'version = 0.1' > "$mod/build.txt"
+          echo 'using Terraria.ModLoader; namespace EnsureRuns; public sealed class EnsureRunsMod : Mod { }' > "$mod/EnsureRuns.cs"
+
+          cd src/Tomat.TML.ClientBootstrap/bin/Release/net8.0
+          dotnet exec --runtimeconfig "$game/tModLoader.runtimeconfig.json" Tomat.TML.ClientBootstrap.dll \
+            --working-directory "$game/." --binary tModLoader.dll --mode server --mod EnsureRuns \
+            --sdk-natives-directory "$natives/." --tml-build-version "$sdk" \
+            --tml-version "$version" --tml-version-resolved "$version" --features tomat.enablemod \
+            -- -tmlsavedirectory "$save" -modpath "$save/Mods" -build "$mod"
+          test -s "$save/Mods/EnsureRuns.tmod"
+          log="$game/tModLoader-Logs/server.log"
+          grep -F 'Total patch time:' "$log"
+          if grep -E '/(ERROR|FATAL)\]' "$log"; then exit 1; fi
