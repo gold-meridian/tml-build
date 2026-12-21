@@ -30,7 +30,9 @@
         </ItemGroup>
         <Error Condition="'@(TmlBuildTarget)' != '' AND '@(_TmlOtherTarget)' == '@(TmlBuildTarget)'"
                Text="TmlVersion '$(_TmlActiveTarget)' must match one of the declared TmlBuildTarget items: @(TmlBuildTarget, ', ')."/>
-        <ItemGroup>
+        <!-- In-game `dotnet build` must run with only the active TmlVersion,
+             so don't install anything else. -->
+        <ItemGroup Condition="'$(TmlBuildInGameDirectory)' == ''">
             <_TmlOtherProject Include="$(MSBuildProjectFullPath)" Condition="'%(_TmlOtherTarget.Identity)' != ''">
                 <AdditionalProperties>_TmlInnerProject=$(MSBuildProjectFullPath);_TmlInnerVersion=%(_TmlOtherTarget.Identity);_TmlInnerExtensions=$(MSBuildProjectExtensionsPath)tml\%(_TmlOtherTarget.Identity)\</AdditionalProperties>
             </_TmlOtherProject>

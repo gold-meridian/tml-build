@@ -1,0 +1,27 @@
+<Project>
+
+    <!-- Basic MSBuild integration for building mods. -->
+
+    <Import Project="$(_TmlPreviousCommonTargets)" Condition="'$(_TmlPreviousCommonTargets)' != '' AND Exists('$(_TmlPreviousCommonTargets)')"/>
+
+    <!-- Loaded only in the child build. Apply per project, including references
+         and mods using SDK versions that predate the plugin. -->
+    <Target Name="_TmlStageInGamePackage" BeforeTargets="PackageMod;BuildMod" Condition="'$(TmlBuildInGameDirectory)' != ''">
+        <PropertyGroup>
+            <!-- Staging for tml-build. -->
+            <TmodOutputPath>$(TmlBuildInGameDirectory)/Mods/$(AssemblyName).tmod</TmodOutputPath>
+
+            <!-- Staging for regular tModLoader mods. -->
+            <_TmlSaveDirectory Condition="'$(OS)' == 'Windows_NT'">%TmlBuildInGameDirectory%</_TmlSaveDirectory>
+            <_TmlSaveDirectory Condition="'$(OS)' != 'Windows_NT'">$TmlBuildInGameDirectory</_TmlSaveDirectory>
+            <ExtraBuildModFlags>$(ExtraBuildModFlags) -tmlsavedirectory &quot;$(_TmlSaveDirectory)&quot;</ExtraBuildModFlags>
+        </PropertyGroup>
+    </Target>
+
+    <!-- Write real mod name to a file for the plugin to use, since tml-build
+         enables having the assembly name differ from the directory name. -->
+    <Target Name="_TmlReportInGamePackage" AfterTargets="PackageMod" Condition="'$(MSBuildProjectFullPath)' == '$(TmlBuildInGameProject)' AND '$(TmlBuildPackageMod)' == 'true'">
+        <WriteLinesToFile File="$(TmlBuildInGameDirectory)/mod-name.txt" Lines="$(AssemblyName)" Overwrite="true"/>
+    </Target>
+
+</Project>

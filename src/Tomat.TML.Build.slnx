@@ -9,6 +9,7 @@
     <Project Path="BootstrapPlugins/AssetHotReloading/Tomat.TML.Bootstrap.AssetHotReloading.csproj" />
     <Project Path="BootstrapPlugins/AssetHotReloading/Selector/Tomat.TML.Bootstrap.AssetHotReloading.Selector.csproj" />
     <Project Path="BootstrapPlugins/AssetHotReloading/WithRefresh/Tomat.TML.Bootstrap.AssetHotReloading.WithRefresh.csproj" />
+    <Project Path="BootstrapPlugins/DotnetBuild/Tomat.TML.Bootstrap.DotnetBuild.csproj" />
     <Project Path="BootstrapPlugins/EnableMod/Tomat.TML.Bootstrap.EnableMod.csproj" />
     <Project Path="BootstrapPlugins/EnvironmentModList/Tomat.TML.Bootstrap.EnvironmentModList.csproj" />
     <Project Path="BootstrapPlugins/NetCoreDbg/Tomat.TML.Bootstrap.NetCoreDbg.csproj" />

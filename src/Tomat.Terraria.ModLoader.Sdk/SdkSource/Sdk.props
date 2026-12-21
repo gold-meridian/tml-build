@@ -24,7 +24,7 @@
 
         <TmlBuildSdkVersion>{{ TmlBuildSdkVersion }}</TmlBuildSdkVersion>
 
-        <_TmlDefaultBootstrapFeatures>tomat.environmentmodlist;tomat.enablemod;lolxd87.splashskip;tomat.assethotreloading</_TmlDefaultBootstrapFeatures>
+        <_TmlDefaultBootstrapFeatures>tomat.environmentmodlist;tomat.enablemod;lolxd87.splashskip;tomat.assethotreloading;tomat.dotnetbuild</_TmlDefaultBootstrapFeatures>
         <TmlBuildBootstrapFeatures Condition="'$(TmlBuildBootstrapFeatures)' == ''">$(_TmlDefaultBootstrapFeatures)</TmlBuildBootstrapFeatures>
 
         <!-- Cache root: matches Platform.GetAppDir() logic in C#. -->
