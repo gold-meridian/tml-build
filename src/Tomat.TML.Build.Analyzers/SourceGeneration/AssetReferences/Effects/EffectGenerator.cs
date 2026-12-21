@@ -8,7 +8,7 @@ using GoldMeridian.PaintLabel.IO;
 
 namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
-internal sealed class EffectGenerator : IAssetGenerator
+internal sealed class EffectGenerator : AssetGenerator
 {
     public readonly record struct ShaderVariableDescription(
         string BaseType,
@@ -203,19 +203,16 @@ internal sealed class EffectGenerator : IAssetGenerator
         ),
     };
 
-    public bool PermitsVariant(string path)
-    {
-        return false;
-    }
+    public override IReadOnlyList<string> ReservedMemberNames { get; } = [.. DefaultReservedMemberNames, "Parameters"];
 
-    public bool Eligible(AssetPath path)
+    public override bool Eligible(AssetPath path)
     {
         // TODO: Support XNB again.
         return path.RelativeOrFullPath.EndsWith(".fxc");
         // || path.RelativeOrFullPath.EndsWith(".xnb");
     }
 
-    public string GenerateCode(string assemblyName, AssetFile asset, string indent)
+    public override string GenerateCode(string assemblyName, AssetFile asset, string indent)
     {
         var sb = new StringBuilder();
 

@@ -92,6 +92,8 @@ public readonly record struct AssetFile(
     VariantData? Variants = null
 )
 {
+    internal IReadOnlyList<string> ReservedMemberNames => Generator.GetReservedMemberNames(this);
+
     public string Key => $"{Context.AssemblyName}/{System.IO.Path.ChangeExtension(Path.RelativeOrFullPath, null)}";
 
     /// <summary>
@@ -125,12 +127,21 @@ public interface IAssetGenerator
 
     bool PermitsVariant(string path);
 
+    IReadOnlyList<string> GetReservedMemberNames(AssetFile file);
+
     string GenerateCode(string assemblyName, AssetFile asset, string indent);
 }
 
 public abstract class AssetGenerator : IAssetGenerator
 {
-    public virtual IReadOnlyList<string> ReservedMemberNames => ["KEY", "Asset", "get_Asset", "lazy"];
+    internal static IReadOnlyList<string> DefaultReservedMemberNames { get; } = ["KEY", "Asset", "get_Asset", "lazy"];
+
+    public virtual IReadOnlyList<string> ReservedMemberNames => DefaultReservedMemberNames;
+
+    public virtual IReadOnlyList<string> GetReservedMemberNames(AssetFile file)
+    {
+        return ReservedMemberNames;
+    }
 
     public abstract bool Eligible(AssetPath path);
 

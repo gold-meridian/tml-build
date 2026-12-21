@@ -1,32 +1,47 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Tomat.TML.Build.Analyzers.SourceGeneration;
 
-internal sealed class SoundGenerator : IAssetGenerator
+internal sealed class SoundGenerator : AssetGenerator
 {
-    public bool PermitsVariant(string path)
+    private static readonly IReadOnlyList<string> music_member_names = [.. DefaultReservedMemberNames, "Loader", "Slot", "get_Slot"];
+
+    public override IReadOnlyList<string> ReservedMemberNames { get; } = ["KEY", "Asset", "get_Asset"];
+
+    public override IReadOnlyList<string> GetReservedMemberNames(AssetFile file)
     {
-        return !path.Contains("Music");
+        return IsMusic(file.Path.RelativeOrFullPath) ? music_member_names : ReservedMemberNames;
     }
 
-    public bool Eligible(AssetPath path)
+    public override bool PermitsVariant(string path)
+    {
+        return !IsMusic(path);
+    }
+
+    private static bool IsMusic(string path)
+    {
+        return path.Contains("Music");
+    }
+
+    public override bool Eligible(AssetPath path)
     {
         return path.RelativeOrFullPath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
             || path.RelativeOrFullPath.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
             || path.RelativeOrFullPath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase);
     }
 
-    public string GenerateCode(string assemblyName, AssetFile asset, string indent)
+    public override string GenerateCode(string assemblyName, AssetFile asset, string indent)
     {
         var sb = new StringBuilder();
 
         sb.AppendLine($"{indent}public const string KEY = {asset.KeyLiteral};");
         sb.AppendLine();
 
-        if (asset.Path.RelativeOrFullPath.Contains("Music"))
+        if (IsMusic(asset.Path.RelativeOrFullPath))
         {
             var addMusicPath = SymbolDisplay.FormatLiteral(Path.ChangeExtension(asset.Path.RelativeOrFullPath, null), true);
             sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");

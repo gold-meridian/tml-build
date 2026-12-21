@@ -195,13 +195,13 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
         void EmitNode(Node node, string indent, string[] segments, string[] ancestors)
         {
             var used = new HashSet<string>(StringComparer.Ordinal);
+
             foreach (var (file, variant) in node.Files)
             {
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    var reserved = ancestors.Concat(ReservedNames(file)).ToArray();
-                    var name = NameSanitizer.MakeUniqueIdentifier(file.Name, segments, used, reserved);
+                    var name = AllocateName(file);
                     if (variant is not null && node.Variants.TryGetValue((file.Generator, variant), out var data))
                     {
                         node.Variants.Remove((file.Generator, variant));
@@ -213,7 +213,7 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
                             Variants = data,
                         };
                         {
-                            EmitFile(group, NameSanitizer.MakeUniqueIdentifier(variant, segments, used, reserved), indent);
+                            EmitFile(group, AllocateName(group), indent);
                         }
 
                         string StripIndex(string path)
@@ -245,6 +245,13 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
                 }
                 sb.AppendLine($"{indent}}}");
             }
+
+            return;
+
+            string AllocateName(AssetFile asset)
+            {
+                return NameSanitizer.MakeUniqueIdentifier(asset.Name, segments, used, [.. ancestors, .. asset.ReservedMemberNames]);
+            }
         }
 
         void EmitFile(AssetFile file, string name, string indent)
@@ -259,17 +266,5 @@ public sealed class AssetReferencesGenerator : IIncrementalGenerator
             }
             sb.AppendLine($"{indent}}}");
         }
-    }
-
-    private static IReadOnlyList<string> ReservedNames(AssetFile file)
-    {
-        return file.Generator switch
-        {
-            AssetGenerator custom => custom.ReservedMemberNames,
-            EffectGenerator => ["KEY", "Asset", "get_Asset", "lazy", "Parameters"],
-            SoundGenerator when file.Path.RelativeOrFullPath.Contains("Music") => ["KEY", "Asset", "get_Asset", "lazy", "Loader", "Slot", "get_Slot"],
-            SoundGenerator => ["KEY", "Asset", "get_Asset"],
-            _ => ["KEY", "Asset", "get_Asset", "lazy"],
-        };
     }
 }
