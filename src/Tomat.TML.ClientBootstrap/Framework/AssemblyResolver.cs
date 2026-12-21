@@ -168,8 +168,14 @@ public sealed class AssemblyResolver
 
     public Assembly? ResolveAssembly(AssemblyName assemblyName)
     {
+        var path = assemblyName.Name is null ? null : ResolveAssemblyPath(assemblyName.Name);
+        return path is null ? null : AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+    }
+
+    public string? ResolveAssemblyPath(string name)
+    {
         var library = dependencyContext.RuntimeLibraries.FirstOrDefault(
-            x => string.Equals(x.Name, assemblyName.Name, StringComparison.OrdinalIgnoreCase)
+            x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)
         );
 
         // If we couldn't match based on basic name (including package names),
@@ -179,7 +185,7 @@ public sealed class AssemblyResolver
             library = dependencyContext.RuntimeLibraries.FirstOrDefault(
                 x => x.RuntimeAssemblyGroups.Any(
                     y => y.RuntimeFiles.Any(
-                        z => string.Equals(Path.GetFileNameWithoutExtension(z.Path), assemblyName.Name, StringComparison.OrdinalIgnoreCase)
+                        z => string.Equals(Path.GetFileNameWithoutExtension(z.Path), name, StringComparison.OrdinalIgnoreCase)
                     )
                 )
             );
@@ -203,8 +209,7 @@ public sealed class AssemblyResolver
         );
         resolver.TryResolveAssemblyPaths(wrapper, assemblies);
 
-        var path = assemblies.FirstOrDefault(x => string.Equals(Path.GetFileNameWithoutExtension(x), assemblyName.Name, StringComparison.OrdinalIgnoreCase));
-        return path is null ? null : AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+        return assemblies.FirstOrDefault(x => string.Equals(Path.GetFileNameWithoutExtension(x), name, StringComparison.OrdinalIgnoreCase));
     }
 
     public IEnumerable<string> GetNativeFiles()

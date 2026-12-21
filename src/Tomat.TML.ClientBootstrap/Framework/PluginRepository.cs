@@ -19,6 +19,11 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
             return LoadFromStream(stream);
         }
 
+        public Assembly LoadSibling(string file)
+        {
+            return LoadPlugin(Path.Combine(Path.GetDirectoryName(path)!, file));
+        }
+
         protected override Assembly? Load(AssemblyName assemblyName)
         {
             var name = assemblyName.Name;
@@ -45,6 +50,7 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
     private sealed record ActivePlugin(Registration Registration, LaunchContext Context);
 
     private readonly Dictionary<string, Registration> plugins = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(Assembly Root, Type Type)> entryPoints = [];
     private readonly List<ActivePlugin> active = [];
     private readonly List<LaunchPluginMetadata> metadata = [];
 
@@ -86,6 +92,17 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
     }
 
     public void AddPluginsFromAssembly(Assembly assembly)
+    {
+        if (assembly.GetCustomAttribute<PluginEntryPointAttribute>() is { } entry)
+        {
+            entryPoints.Add((assembly, entry.Type));
+            return;
+        }
+
+        DiscoverPlugins(assembly);
+    }
+
+    private void DiscoverPlugins(Assembly assembly)
     {
         IEnumerable<Type> types;
         try
@@ -194,8 +211,65 @@ public sealed class PluginRepository(Action<string, Exception?> report) : IDispo
         }
     }
 
+    private void SelectPlugins(LaunchContext context, Func<string, string?> resolveAssemblyPath)
+    {
+        foreach (var (root, type) in entryPoints)
+        {
+            string[] files;
+            try
+            {
+                if (!typeof(IPluginEntryPoint).IsAssignableFrom(type) || type.IsAbstract || type.GetConstructor(Type.EmptyTypes) is null)
+                {
+                    throw new InvalidDataException($"Expected a concrete {nameof(IPluginEntryPoint)} with a public parameterless constructor");
+                }
+
+                var entry = (IPluginEntryPoint)Activator.CreateInstance(type)!;
+                using var selection = new PluginSelectionContext(context, resolveAssemblyPath);
+                {
+                    files = [.. entry.SelectPlugins(selection).Distinct(StringComparer.OrdinalIgnoreCase)];
+                }
+            }
+            catch (Exception e)
+            {
+                Failure(type.FullName!, "selecting plugin assemblies", e);
+                continue;
+            }
+
+            foreach (var file in files)
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(file) || file.IndexOfAny(['/', '\\', ':']) >= 0 || !file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException("Expected just a DLL filename, no full path");
+                    }
+
+                    var loader = AssemblyLoadContext.GetLoadContext(root)!;
+                    var assembly = loader is PluginLoadContext plugin
+                        ? plugin.LoadSibling(file)
+                        : loader.LoadFromAssemblyPath(Path.Combine(Path.GetDirectoryName(root.Location)!, file));
+                    DiscoverPlugins(assembly);
+                }
+                catch (Exception e)
+                {
+                    Failure(type.FullName!, $"loading selected plugin assembly '{file}'", e);
+                }
+            }
+        }
+    }
+
     public void Load(LaunchContext context)
     {
+        Load(context, _ => null);
+    }
+
+    public void Load(LaunchContext context, Func<string, string?> resolveAssemblyPath)
+    {
+        if (context.RequestedFeatures.Any(id => !string.IsNullOrWhiteSpace(id)))
+        {
+            SelectPlugins(context, resolveAssemblyPath);
+        }
+
         var view = metadata.AsReadOnly();
         foreach (var id in context.RequestedFeatures.Select(id => id.Trim()).Where(id => id.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
