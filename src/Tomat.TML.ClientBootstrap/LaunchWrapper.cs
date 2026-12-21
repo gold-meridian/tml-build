@@ -21,7 +21,7 @@ internal static class LaunchWrapper
     public static ILog Logger { get; } = LogManager.GetLogger("Tomat.TML.ClientBootstrap");
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void PatchAndRun(LaunchContext ctx)
+    public static void PatchAndRun(LaunchContext ctx, AssemblyResolver resolver)
     {
         var args = (List<string>)["-console", .. ctx.GameLaunchArguments];
         if (ctx.LaunchMode is LaunchMode.Server)
@@ -68,7 +68,7 @@ internal static class LaunchWrapper
             }
         }
 
-        plugins.Load(ctx);
+        plugins.Load(ctx, resolver.ResolveAssemblyPath);
 
         var patches = Task.Run(
             () =>

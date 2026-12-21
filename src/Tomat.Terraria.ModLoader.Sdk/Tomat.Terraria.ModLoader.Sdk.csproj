@@ -46,8 +46,7 @@
         </Task>
     </UsingTask>
 
-    <!-- Build both bootstrap frameworks and the tools before collecting their
-         outputs. -->
+    <!-- Build the launcher and tools before collecting their outputs. -->
     <ItemGroup>
         <ProjectReference Include="..\Tomat.TML.Build.MSBuild\Tomat.TML.Build.MSBuild.csproj"
                           ReferenceOutputAssembly="false" PrivateAssets="all"/>
@@ -68,7 +67,6 @@
             <_SdkFile Include="..\Tomat.TML.Build.MSBuild\bin\$(Configuration)\$(TargetFramework)\*.dll"/>
             <_SdkFile Include="..\Tomat.TML.Build.Analyzers\bin\$(Configuration)\*.dll" Exclude="..\Tomat.TML.Build.Analyzers\bin\$(Configuration)\Tomat.TML.Build.Analyzers.Abstractions.dll" Destination="analyzers\"/>
             <_SdkFile Include="$(_BootstrapBin)net8.0\**\*" Destination="bootstrap\"/>
-            <_SdkFile Include="$(_BootstrapBin)net10.0\**\*" Destination="bootstrap10\"/>
         </ItemGroup>
         <!-- TODO: remove later -->
         <Delete Files="$(_SdkRoot)analyzers\Tomat.TML.Build.Analyzers.Abstractions.dll"/>
@@ -90,10 +88,10 @@
         <ItemGroup>
             <_Required Include="Sdk.props;Sdk.targets;Tomat.TML.Build.MSBuild.dll"/>
             <_Required Include="analyzers\Tomat.TML.Build.Analyzers.dll;native\fxc.exe;native\d3dcompiler_47.dll"/>
-            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.dll;bootstrap10\Tomat.TML.ClientBootstrap.dll"/>
-            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.Framework.dll;bootstrap10\Tomat.TML.ClientBootstrap.Framework.dll"/>
-            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.tmlplugins;bootstrap10\Tomat.TML.ClientBootstrap.tmlplugins"/>
-            <None Include="$(OutputPath)Sdk\**\*" Pack="true" PackagePath="Sdk"/>
+            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.dll;bootstrap\Tomat.TML.ClientBootstrap.deps.json"/>
+            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.Framework.dll"/>
+            <_Required Include="bootstrap\Tomat.TML.ClientBootstrap.tmlplugins"/>
+            <None Include="$(OutputPath)Sdk\**\*" Exclude="$(OutputPath)Sdk\bootstrap10\**\*;$(OutputPath)Sdk\bootstrap\plugins\net*\**\*" Pack="true" PackagePath="Sdk"/>
         </ItemGroup>
         <Error Condition="!Exists('$(OutputPath)Sdk\%(_Required.Identity)')" Text="Missing required SDK file: %(_Required.Identity)"/>
     </Target>

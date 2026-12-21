@@ -1,11 +1,15 @@
 <Project>
 
     <PropertyGroup>
-        <TmlBuildBootstrapProject>$(MSBuildThisFileDirectory)../Tomat.TML.ClientBootstrap.Framework/Tomat.TML.ClientBootstrap.Framework.csproj</TmlBuildBootstrapProject>
+        <_BootstrapGameProject>$(MSBuildThisFileDirectory)GameReference.csproj</_BootstrapGameProject>
     </PropertyGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="$(_BootstrapGameProject)" ReferenceOutputAssembly="false" BuildReference="false" PrivateAssets="all"/>
+    </ItemGroup>
+
     <Target Name="ReuseBootstrapGameReference" BeforeTargets="PublicizeAssemblies" DependsOnTargets="ResolveAssemblyReferences">
-        <MSBuild Projects="$(TmlBuildBootstrapProject)" Targets="GetBootstrapGameReference"
+        <MSBuild Projects="$(_BootstrapGameProject)" Targets="GetBootstrapGameReference"
                  Properties="TargetFramework=$(TargetFramework);Configuration=$(Configuration)">
             <Output TaskParameter="TargetOutputs" ItemName="_BootstrapGame"/>
         </MSBuild>

@@ -132,6 +132,20 @@ To disable the ID while keeping the reference, use `<TmlBuildBootstrapPlugins Re
 
 Build the mod before launching the generated Terraria Client or Terraria Server profile.
 
+### Supporting multiple Terraria versions
+
+A plugin project can compile multiple assemblies to support different game/loader versions like regular mods. Add `TmlBuildTarget` items to the project and keep the same plugin ID across builds:
+
+```xml
+<ItemGroup>
+    <TmlBuildTarget Include="stable" TerrariaVersion="1.4.4.*"/>
+    <TmlBuildTarget Include="dev" TerrariaVersion="1.4.5.*" TmlVersion="[2026.10,)"/>
+    <TmlBuildTarget Include="steam"/>
+</ItemGroup>
+```
+
+`Include` selects the installation/release to compile against. The optional `TerrariaVersion` and `TmlVersion` constraitns control the range of valid versions to support loading the plugin against.
+
 ## Referencing projects locally
 
 `TmlAssetGeneratorProject` and `TmlBootstrapPluginProject` are shortcuts for project references. You can also use `ProjectReference` directly and set `OutputItemType` to tell the SDK which host should load the extension.

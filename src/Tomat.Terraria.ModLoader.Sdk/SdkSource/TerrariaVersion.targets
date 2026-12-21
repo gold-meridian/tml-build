@@ -1,0 +1,31 @@
+<Project>
+
+    <!-- Restore runs before a fresh project evaluation so the Terraria version
+         needs to be kept available for item conditions even when a tML alias
+         changes. -->
+    <PropertyGroup>
+        <_TerrariaVersionPrefix>$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).terraria</_TerrariaVersionPrefix>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(tMLPath)' != '' AND Exists('$(tMLSteamPath)$(tMLPath)')">
+        <_TmlGame>$([MSBuild]::NormalizePath('$(tMLSteamPath)', '$(tMLPath)'))</_TmlGame>
+        <_TerrariaVersionFile>$(_TerrariaVersionPrefix).$([MSBuild]::StableStringHash('$(_TmlGame)')).txt</_TerrariaVersionFile>
+        <_TerrariaVersionInfo Condition="Exists('$(_TerrariaVersionFile)')">$([System.IO.File]::ReadAllText('$(_TerrariaVersionFile)').Trim())</_TerrariaVersionInfo>
+        <_TmlGameStamp>$([System.IO.File]::GetLastWriteTimeUtc('$(_TmlGame)').Ticks)</_TmlGameStamp>
+        <TerrariaVersion Condition="'$(TerrariaVersion)' == '' AND $(_TerrariaVersionInfo.EndsWith('|$(_TmlGameStamp)'))">$(_TerrariaVersionInfo.Split('|')[0])</TerrariaVersion>
+    </PropertyGroup>
+
+    <UsingTask TaskName="TerrariaVersionTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
+    <Target Name="DefineTerrariaVersionConstants" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile"
+            Condition="'$(TerrariaVersion)' != '' OR '$(_TmlGame)' != '' OR ('$(TmlVersionResolved)' != '' AND '@(TmlDefine)' != '')">
+        <TerrariaVersionTask GameVersion="$(TerrariaVersion)" GameAssembly="$(_TmlGame)"
+                             TmlVersionResolved="$(TmlVersionResolved)" Defines="@(TmlDefine)">
+            <Output TaskParameter="GameVersion" PropertyName="TerrariaVersion"/>
+            <Output TaskParameter="TmlVersionResolved" PropertyName="TmlVersionResolved"/>
+            <Output TaskParameter="Symbols" ItemName="_TerrariaSymbol"/>
+        </TerrariaVersionTask>
+        <PropertyGroup>
+            <DefineConstants>$(DefineConstants);@(_TerrariaSymbol)</DefineConstants>
+        </PropertyGroup>
+    </Target>
+
+</Project>

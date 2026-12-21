@@ -1,0 +1,88 @@
+<Project>
+
+    <PropertyGroup Condition="'$(_TmlFirstTarget)' != '' OR '$(_TmlInnerBuild)' == 'true'">
+        <BaseOutputPath Condition="'$(BaseOutputPath)' == ''">bin\</BaseOutputPath>
+        <OutputPath Condition="'$(OutputPath)' == ''">$([MSBuild]::EnsureTrailingSlash('$(BaseOutputPath)'))$(Configuration)\</OutputPath>
+        <IntermediateOutputPath Condition="'$(IntermediateOutputPath)' == ''">$(BaseIntermediateOutputPath)$(Configuration)\</IntermediateOutputPath>
+        <OutputPath>$([MSBuild]::EnsureTrailingSlash('$(OutputPath)'))$(TmlVersion)\</OutputPath>
+        <IntermediateOutputPath>$([MSBuild]::EnsureTrailingSlash('$(IntermediateOutputPath)'))$(TmlVersion)\</IntermediateOutputPath>
+        <_TmlMultiTarget>true</_TmlMultiTarget>
+    </PropertyGroup>
+
+    <Target Name="_SelectTmlBuildTargets" BeforeTargets="Clean"
+            Condition="'$(_TmlInnerBuild)' != 'true' AND ('@(TmlBuildTarget)' != '' OR '$(_TmlFirstTarget)' != '')">
+        <Error Condition="'$(TargetFrameworks)' != '' AND '@(TmlBuildTarget)' != ''"
+               Text="Use TmlBuildTarget or TargetFrameworks in this project, each game target infers its own TargetFramework."/>
+        <Error Condition="'@(TmlBuildTarget)' != '' AND !$([System.Text.RegularExpressions.Regex]::IsMatch('%(TmlBuildTarget.Identity)', '^(stable|preview|steam|dev|v?[0-9]+(\.[0-9]+){3})$'))"
+               Text="Invalid TmlBuildTarget '%(TmlBuildTarget.Identity)': use stable, preview, steam, dev or a four-part tModLoader version."/>
+
+        <PropertyGroup>
+            <_TmlTargets>@(TmlBuildTarget)</_TmlTargets>
+            <_TmlDefaultTarget>$(_TmlTargets.Split(';')[0])</_TmlDefaultTarget>
+            <_TmlActiveTarget>$(_TmlRequestedVersion)</_TmlActiveTarget>
+            <_TmlActiveTarget Condition="'$(_TmlActiveTarget)' == ''">$(_TmlDefaultTarget)</_TmlActiveTarget>
+        </PropertyGroup>
+        <Error Condition="'@(TmlBuildTarget)' != '@(TmlBuildTarget->Distinct())'"
+               Text="Each TmlBuildTarget must be declared only once."/>
+
+        <ItemGroup>
+            <_TmlOtherTarget Include="@(TmlBuildTarget)" Exclude="$(_TmlActiveTarget)"/>
+        </ItemGroup>
+        <Error Condition="'@(TmlBuildTarget)' != '' AND '@(_TmlOtherTarget)' == '@(TmlBuildTarget)'"
+               Text="TmlVersion '$(_TmlActiveTarget)' must match one of the declared TmlBuildTarget items: @(TmlBuildTarget, ', ')."/>
+        <ItemGroup>
+            <_TmlOtherProject Include="$(MSBuildProjectFullPath)" Condition="'%(_TmlOtherTarget.Identity)' != ''">
+                <AdditionalProperties>_TmlInnerProject=$(MSBuildProjectFullPath);_TmlInnerVersion=%(_TmlOtherTarget.Identity);_TmlInnerExtensions=$(MSBuildProjectExtensionsPath)tml\%(_TmlOtherTarget.Identity)\</AdditionalProperties>
+            </_TmlOtherProject>
+        </ItemGroup>
+    </Target>
+
+    <Target Name="_RestoreTmlBuildTargets" BeforeTargets="_GetRestoreTargetFrameworksOutput"
+            DependsOnTargets="_SelectTmlBuildTargets" Condition="'$(_TmlInnerBuild)' != 'true' AND ('@(TmlBuildTarget)' != '' OR '$(_TmlFirstTarget)' != '')">
+        <PropertyGroup>
+            <TmlVersion>$(_TmlActiveTarget)</TmlVersion>
+            <TmlVersion Condition="'$(TmlVersion)' == ''">stable</TmlVersion>
+        </PropertyGroup>
+        <WriteLinesToFile Condition="'$(_TmlDefaultTarget)' != '$(_TmlFirstTarget)'" File="$(_TmlFirstTargetFile)"
+                          Lines="$(_TmlDefaultTarget)" Overwrite="true" WriteOnlyWhenDifferent="true"/>
+        <MSBuild Projects="@(_TmlOtherProject)" Targets="Restore" RemoveProperties="TmlVersion;TargetFramework"/>
+    </Target>
+
+    <!-- Set TargetFrameworks to trigger a fresh evaluation of conditional
+         PackageReferences that may be on the same framework. -->
+    <Target Name="_RefreshTmlBuildTarget" AfterTargets="SelectRestoredTmlFramework"
+            Condition="'$(TargetFrameworks)' == '' AND '$(TargetFramework)' != '' AND
+                       ('$(_TmlDefaultTarget)' != '$(_TmlFirstTarget)' OR
+                       ('$(_TmlMultiTarget)' == 'true' AND '$(TerrariaVersion)' != '$(_RestoredTerrariaVersion)'))">
+        <PropertyGroup>
+            <TargetFrameworks>$(TargetFramework)</TargetFrameworks>
+            <TargetFramework/>
+        </PropertyGroup>
+    </Target>
+
+    <Target Name="_PrepareTmlBuildTarget" BeforeTargets="PrepareForBuild" DependsOnTargets="_SelectTmlBuildTargets"
+            Condition="'@(TmlBuildTarget)' != '' OR '$(_TmlFirstTarget)' != ''">
+        <Error Condition="'$(_TmlInnerBuild)' != 'true' AND '$(_TmlDefaultTarget)' != '$(_TmlFirstTarget)' AND '$(DesignTimeBuild)' != 'true'"
+               Text="The first TmlBuildTarget changed, run dotnet restore before building this project."/>
+    </Target>
+
+    <Target Name="_SetTmlPackagePath" BeforeTargets="PrepareForBuild"
+            Condition="'$(_TmlMultiTarget)' == 'true' AND '$(TmlBuildPackageMod)' == 'true' AND '$(TmodOutputPath)' == ''">
+        <PropertyGroup>
+            <TmodOutputPath>$(TargetDir)$(AssemblyName).tmod</TmodOutputPath>
+        </PropertyGroup>
+        <ItemGroup>
+            <FileWrites Include="$(TmodOutputPath)"/>
+        </ItemGroup>
+    </Target>
+
+    <!-- Build sequentially because the asset compilers share source files. -->
+    <Target Name="_BuildOtherTmlTargets" AfterTargets="Build"
+            Condition="'@(_TmlOtherProject)' != '' AND '$(DesignTimeBuild)' != 'true'">
+        <MSBuild Projects="@(_TmlOtherProject)" Targets="Build" RemoveProperties="TmlVersion;TargetFramework"/>
+    </Target>
+    <Target Name="_CleanOtherTmlTargets" AfterTargets="Clean" Condition="'@(_TmlOtherProject)' != ''">
+        <MSBuild Projects="@(_TmlOtherProject)" Targets="Clean" RemoveProperties="TmlVersion;TargetFramework"/>
+    </Target>
+
+</Project>

@@ -1,11 +1,12 @@
 ﻿<Project Sdk="Tomat.Terraria.ModLoader.Sdk/2.1.0">
 
-    <Import Project="../BootstrapPlugins/Bootstrap.props"/>
-    <Import Project="../BootstrapPlugins/GameReference.targets"/>
-
     <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
         <OutputType>Exe</OutputType>
     </PropertyGroup>
+
+    <Import Project="../BootstrapPlugins/Bootstrap.props"/>
+    <Import Project="../BootstrapPlugins/GameReference.targets"/>
 
     <ItemGroup>
         <PackageReference Include="CliFx" Version="2.3.6"/>
@@ -15,12 +16,27 @@
 
     <ItemGroup>
         <ProjectReference Include="$(TmlBuildBootstrapProject)"/>
-        <ProjectReference Include="../BootstrapPlugins/*/*.csproj" OutputItemType="TmlBootstrapPlugin"/>
+        <_BundledPlugin Include="../BootstrapPlugins/**/Tomat.TML.Bootstrap.*.csproj"/>
+        <ProjectReference Include="@(_BundledPlugin)" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"/>
     </ItemGroup>
 
     <Target Name="WriteBundledPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences" Condition="'$(DesignTimeBuild)' != 'true'">
+        <!-- Keep game-specific code and dependencies outside the host 
+             dependency graph. -->
+        <MSBuild Projects="@(_BundledPlugin)" Targets="GetBundledPluginFiles" BuildInParallel="true"
+                 Properties="Configuration=$(Configuration)" RemoveProperties="TargetFramework">
+            <Output TaskParameter="TargetOutputs" ItemName="_PluginFiles"/>
+        </MSBuild>
+
+        <ItemGroup>
+            <_PluginNames Include="@(_PluginFiles->WithMetadataValue('EntryPoint', 'true')->'%(Filename)%(Extension)')"/>
+        </ItemGroup>
+
+        <Copy SourceFiles="@(_PluginFiles)" DestinationFolder="$(TargetDir)plugins/" SkipUnchangedFiles="true">
+            <Output TaskParameter="CopiedFiles" ItemName="FileWrites"/>
+        </Copy>
         <WriteLinesToFile File="$(TargetDir)$(AssemblyName).tmlplugins"
-                          Lines="@(TmlBootstrapPlugin->'%(Filename)%(Extension)')"
+                          Lines="@(_PluginNames->Distinct())"
                           Overwrite="true" WriteOnlyWhenDifferent="true"/>
         <ItemGroup>
             <FileWrites Include="$(TargetDir)$(AssemblyName).tmlplugins"/>

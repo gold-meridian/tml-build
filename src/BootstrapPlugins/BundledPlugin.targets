@@ -1,0 +1,13 @@
+<Project>
+
+    <Target Name="GetBundledPluginFiles" DependsOnTargets="ResolveReferences" Returns="@(_PluginFile)">
+        <ItemGroup>
+            <_PluginFile Include="$(TargetPath)">
+                <EntryPoint Condition="'$(IsPluginCandidate)' != 'true'">true</EntryPoint>
+            </_PluginFile>
+            <_PluginFile Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')"/>
+            <_PluginFile Include="@(ReferenceCopyLocalPaths)" Condition="'$(BundleDependencies)' != 'false' AND ('%(Extension)' == '.dll' OR '%(Extension)' == '.pdb')"/>
+        </ItemGroup>
+    </Target>
+
+</Project>

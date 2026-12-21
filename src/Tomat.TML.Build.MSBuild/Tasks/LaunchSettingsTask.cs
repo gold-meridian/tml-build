@@ -74,6 +74,9 @@ public sealed class LaunchSettingsTask : BaseTask
         {
             var settings = new List<string>
             {
+                "exec", "--runtimeconfig", "\"$(tMLSteamPath)$(tMLName).runtimeconfig.json\"",
+                "Tomat.TML.ClientBootstrap.dll",
+
                 // The working directory to change to.
                 "--working-directory", "\"$(tMLSteamPath).\"",
 
@@ -100,7 +103,7 @@ public sealed class LaunchSettingsTask : BaseTask
             {
                 ["commandName"] = "Executable",
                 ["executablePath"] = "$(DotNetName)",
-                ["commandLineArgs"] = $"Tomat.TML.ClientBootstrap.dll {string.Join(" ", settings)}",
+                ["commandLineArgs"] = string.Join(" ", settings),
                 ["workingDirectory"] = "$(TmlBuildBootstrapRoot)",
             };
         }

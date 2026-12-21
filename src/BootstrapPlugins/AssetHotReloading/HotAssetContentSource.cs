@@ -51,7 +51,7 @@ internal sealed class HotAssetContentSource : ContentSource
         return File.OpenRead(Path.Combine(directory, fullAssetName));
     }
 
-#if NET10_0_OR_GREATER
+#if CONTENT_SOURCE_REFRESH
     public override string? FileWatcherPath => null;
 
     public override void Refresh()

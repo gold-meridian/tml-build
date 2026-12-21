@@ -1,55 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
-    <PropertyGroup>
-        <!-- Default version alias if the user hasn't set one. -->
-        <TmlVersion Condition="'$(TmlVersion)' == ''">stable</TmlVersion>
-
-        <TmlVersionResolved Condition="'$(TmlVersion)' == 'stable' AND '$(TmlVersionStable)' != ''">$(TmlVersionStable)</TmlVersionResolved>
-        <TmlVersionResolved Condition="'$(TmlVersion)' == 'preview' AND '$(TmlVersionPreview)' != ''">$(TmlVersionPreview)</TmlVersionResolved>
-        <TmlVersionResolved Condition="'$(TmlVersion)' == 'steam' AND '$(TmlVersionSteam)' != ''">$(TmlVersionSteam)</TmlVersionResolved>
-        <TmlVersionResolved Condition="'$(TmlVersion)' == 'dev' AND '$(TmlVersionDev)' != ''">$(TmlVersionDev)</TmlVersionResolved>
-        <TmlVersionResolved Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(TmlVersion)', '^v?[0-9]+([.][0-9]+){3}$'))">$([System.Version]::Parse('$(TmlVersion.TrimStart('v'))'))</TmlVersionResolved>
-
-        <OutputTmlReferences Condition="'$(OutputTmlReferences)' == ''">false</OutputTmlReferences>
-    </PropertyGroup>
-
-    <PropertyGroup>
-        <_TmlTargetsPath Condition="'$(TmlVersion)' == 'steam'">$(TmlSteamTargetsPath)</_TmlTargetsPath>
-        <_TmlTargetsPath Condition="'$(TmlVersion)' == 'dev'">$(TmlDevTargetsPath)</_TmlTargetsPath>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(TmlVersion)' == 'steam' OR '$(TmlVersion)' == 'dev'">
-        <_TmlLocalRoot Condition="'$(TmlVersion)' == 'steam'">$(TML_BUILD_GAME_DIR_tModLoader)</_TmlLocalRoot>
-        <_TmlLocalRoot Condition="'$(TmlVersion)' == 'dev'">$(TML_BUILD_GAME_DIR_tModLoaderDev)</_TmlLocalRoot>
-        <_TmlTargetsPath Condition="'$(_TmlLocalRoot)' != '' AND Exists('$(_TmlLocalRoot)/Build/tMLMod.targets')">$(_TmlLocalRoot)/Build/tMLMod.targets</_TmlTargetsPath>
-        <_TmlTargetsPath Condition="'$(_TmlLocalRoot)' != '' AND Exists('$(_TmlLocalRoot)/tMLMod.targets')">$(_TmlLocalRoot)/tMLMod.targets</_TmlTargetsPath>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(TmlVersion)' != 'steam' AND '$(TmlVersion)' != 'dev' AND '$(TmlVersionResolved)' != ''">
-        <_TmlRelease>$(TmlBuildCacheDir)versions\$(TmlVersionResolved)\</_TmlRelease>
-        <_TmlLegacy>$(TmlBuildCacheDir)$(TmlVersionResolved)\</_TmlLegacy>
-        <_TmlTargetsPath Condition="Exists('$(_TmlRelease)tMLMod.targets') AND Exists('$(_TmlRelease)tModLoader.dll')">$(_TmlRelease)tMLMod.targets</_TmlTargetsPath>
-        <_TmlTargetsPath Condition="'$(_TmlTargetsPath)' == '' AND Exists('$(_TmlRelease)Build\tMLMod.targets') AND Exists('$(_TmlRelease)Build\tModLoader.dll')">$(_TmlRelease)Build\tMLMod.targets</_TmlTargetsPath>
-        <_TmlTargetsPath Condition="'$(_TmlTargetsPath)' == '' AND Exists('$(_TmlLegacy)tMLMod.targets') AND Exists('$(_TmlLegacy)tModLoader.dll')">$(_TmlLegacy)tMLMod.targets</_TmlTargetsPath>
-        <_TmlTargetsPath Condition="'$(_TmlTargetsPath)' == '' AND Exists('$(_TmlLegacy)Build\tMLMod.targets') AND Exists('$(_TmlLegacy)Build\tModLoader.dll')">$(_TmlLegacy)Build\tMLMod.targets</_TmlTargetsPath>
-    </PropertyGroup>
-
-    <!-- This is some evil work to ensure we can infer the target framework as
-         early as possible.  tModLoader normally declares its default in a
-         property locked behind BuildMod but we need to infer it always. -->
-    <PropertyGroup Condition="'$(TargetFramework)' == '' AND '$(TargetFrameworks)' == ''">
-        <_TmlInferFramework>true</_TmlInferFramework>
-        <_TmlFrameworkPattern>(?&lt;=&lt;TargetFramework&gt;)\s*net\d+\.\d+(?:-[a-zA-Z0-9.]+)?\s*(?=&lt;/TargetFramework&gt;)</_TmlFrameworkPattern>
-        <TargetFramework Condition="Exists('$(_TmlTargetsPath)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_TmlTargetsPath)')), '$(_TmlFrameworkPattern)').Value.Trim())</TargetFramework>
-        <!-- Unfortunate fallback if the checkout is fresh and doesn't have a
-             game version to reference yet.  Should be updated in subsequent
-             builds/restores. -->
-        <TargetFramework Condition="'$(TargetFramework)' == ''">net8.0</TargetFramework>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(TargetFramework)' != '' AND $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
-        <TmlBuildBootstrapRoot>$(TmlBuildSdkRoot)bootstrap10\</TmlBuildBootstrapRoot>
-    </PropertyGroup>
+    <Import Project="TmlBuildTargets.targets"/>
 
     <!-- Default settings for mods and related projects. -->
     <PropertyGroup>
@@ -108,7 +59,15 @@
                         CacheDir="$(TmlBuildCacheDir)"
                         AliasPropsFile="$(TmlBuildAliasPropsFile)">
             <Output TaskParameter="TargetsPath" PropertyName="_TmlRestoredTargets"/>
+            <Output TaskParameter="GameAssembly" PropertyName="_TmlRestoredGame"/>
+            <Output TaskParameter="GameVersion" PropertyName="_RestoredTerrariaVersion"/>
         </TmlRestoreTask>
+        <PropertyGroup Condition="'$(_TmlRestoredGame)' != ''">
+            <_RestoredVersionFile>$(_TerrariaVersionPrefix).$([MSBuild]::StableStringHash('$(_TmlRestoredGame)')).txt</_RestoredVersionFile>
+            <_RestoredGameStamp>$([System.IO.File]::GetLastWriteTimeUtc('$(_TmlRestoredGame)').Ticks)</_RestoredGameStamp>
+        </PropertyGroup>
+        <WriteLinesToFile Condition="'$(_RestoredVersionFile)' != ''" File="$(_RestoredVersionFile)"
+                          Lines="$(_RestoredTerrariaVersion)|$(_RestoredGameStamp)" Overwrite="true" WriteOnlyWhenDifferent="true"/>
     </Target>
 
     <Target Name="SelectRestoredTmlFramework" BeforeTargets="_GetRestoreTargetFrameworksOutput"
@@ -123,6 +82,8 @@
     </Target>
 
     <Import Project="$(_TmlTargetsPath)" Condition="Exists('$(_TmlTargetsPath)')"/>
+
+    <Import Project="TerrariaVersion.targets"/>
 
     <Target Name="CheckTmlInstallation" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(_TmlTargetsPath)') AND '$(DesignTimeBuild)' != 'true'">
         <Error Condition="'$(TmlVersion)' == 'steam'" Text="Steam tModLoader was not found.  Install it and run `dotnet restore`."/>
@@ -244,6 +205,12 @@
                           Condition="'$(TmlBuildEnableBootstrapPlugins)' != 'true'"/>
         <ProjectReference Update="@(ProjectReference->WithMetadataValue('OutputItemType', 'TmlAssetGenerator'));@(ProjectReference->WithMetadataValue('OutputItemType', 'TmlBootstrapPlugin'))"
                           ReferenceOutputAssembly="false" PrivateAssets="all"/>
+
+        <!-- Active plugin build can target a newer target framework than
+             another implementation of the project so it should be selected
+             after the build. -->
+        <ProjectReference Update="@(ProjectReference->WithMetadataValue('OutputItemType', 'TmlBootstrapPlugin'))"
+                          SkipGetTargetFrameworkProperties="true"/>
     </ItemGroup>
 
     <!-- Weird quirk of referencing projects outside solutions.  Leave mapped
@@ -263,15 +230,22 @@
 
     <Target Name="_GetTmlBootstrapPlugins" Returns="@(TmlBuildBootstrapPlugins)"/>
 
-    <Target Name="PrepareTmlBootstrapPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences"
+    <UsingTask TaskName="SelectBootstrapPluginsTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
+    <Target Name="PrepareTmlBootstrapPlugins" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences;DefineTerrariaVersionConstants"
             Condition="('$(TmlBuildMod)' == 'true' OR '$(TmlBuildGenerateLaunchSettings)' == 'true') AND '$(DesignTimeBuild)' != 'true'">
         <Warning Condition="'$(TmlBuildBootstrapFeatures)' != '$(_TmlDefaultBootstrapFeatures)'"
                  Text="TmlBuildBootstrapFeatures is deprecated, use TmlBuildBootstrapPlugins items with Include or Remove instead."/>
 
-        <!-- Read plugin IDs. -->
+        <!-- Resolve bootstrap plugins using best available implementation. -->
+        <SelectBootstrapPluginsTask Plugins="@(TmlBootstrapPlugin);@(_TmlPluginCandidate)" TargetFramework="$(TargetFramework)"
+                                    TerrariaVersion="$(TerrariaVersion)" TmlVersionResolved="$(TmlVersionResolved)"
+                                    Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true' AND ('@(TmlBootstrapPlugin)' != '' OR '@(_TmlPluginCandidate)' != '')">
+            <Output TaskParameter="Selected" ItemName="_TmlLaunchPlugins"/>
+        </SelectBootstrapPluginsTask>
+
+        <!-- Only selected implementations should provide default IDs. -->
         <ItemGroup Condition="'$(TmlBuildEnableBootstrapPlugins)' == 'true'">
-            <_TmlLaunchPlugins Include="@(TmlBootstrapPlugin)"/>
-            <_TmlPluginIdFiles Include="@(TmlBootstrapPlugin->'%(RootDir)%(Directory)%(Filename).tmlpluginids')"
+            <_TmlPluginIdFiles Include="@(_TmlLaunchPlugins->'%(RootDir)%(Directory)%(Filename).tmlpluginids')"
                                Condition="'$(TmlBuildBootstrapFeatures)' == '$(_TmlDefaultBootstrapFeatures)'"/>
         </ItemGroup>
         <ReadLinesFromFile File="%(_TmlPluginIdFiles.Identity)" Condition="Exists('%(_TmlPluginIdFiles.Identity)')">

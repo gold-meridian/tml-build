@@ -6,7 +6,8 @@
         <TmlBuildBootstrapPlugin>true</TmlBuildBootstrapPlugin>
     </PropertyGroup>
 
-    <Import Project="GameReference.targets"/>
+    <Import Project="GameReference.targets" Condition="'$(TmlVersion)' != 'dev'"/>
+    <Import Project="BundledPlugin.targets"/>
     <Import Project="../Tomat.Terraria.ModLoader.Sdk/SdkSource/BootstrapPlugin.targets"/>
 
 </Project>

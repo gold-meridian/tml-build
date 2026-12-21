@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <Import Project="../../Bootstrap.props"/>
+    <Import Project="../../BundledPlugin.targets"/>
+
+    <ItemGroup>
+        <ProjectReference Include="$(TmlBuildBootstrapProject)" Private="false"/>
+    </ItemGroup>
+
+</Project>

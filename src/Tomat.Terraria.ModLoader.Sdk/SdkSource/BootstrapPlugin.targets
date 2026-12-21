@@ -16,7 +16,7 @@
     </ItemGroup>
 
     <Target Name="_WriteTmlBootstrapPluginIds" AfterTargets="CopyFilesToOutputDirectory"
-            Condition="'@(TmlBuildBootstrapPlugins)' != '' AND '$(DesignTimeBuild)' != 'true'">
+            Condition="'$(DesignTimeBuild)' != 'true'">
         <WriteLinesToFile File="$(TargetDir)$(TargetName).tmlpluginids" Lines="@(TmlBuildBootstrapPlugins->Distinct())"
                           Overwrite="true" WriteOnlyWhenDifferent="true"/>
         <ItemGroup>
@@ -24,12 +24,61 @@
         </ItemGroup>
     </Target>
 
-    <Target Name="_PackTmlBootstrapPlugin" DependsOnTargets="ResolveReferences">
+    <Target Name="_GetTmlPluginBuild" Returns="@(_TmlPluginBuild)">
         <ItemGroup>
-            <TfmSpecificPackageFile Include="$(TargetDir)$(TargetName).tmlpluginids" Condition="'@(TmlBuildBootstrapPlugins)' != ''"
-                                    PackagePath="tools/tml-build/$(TargetFramework)/$(PackageId).tmlpluginids"/>
-            <TfmSpecificPackageFile Include="$(TargetPath)" PackagePath="tools/tml-build/$(TargetFramework)/$(PackageId).dll"/>
-            <TfmSpecificPackageFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'" PackagePath="tools/tml-build/$(TargetFramework)/"/>
+            <_TmlPluginBuild Include="$(TargetPath)" Condition="'%(TmlBuildTarget.Identity)' == '$(TmlVersion)'">
+                <GameTarget>$(TmlVersion)</GameTarget>
+                <Framework>$(TargetFramework)</Framework>
+                <GameConstraint>%(TmlBuildTarget.TerrariaVersion)</GameConstraint>
+                <LoaderConstraint>%(TmlBuildTarget.TmlVersion)</LoaderConstraint>
+            </_TmlPluginBuild>
+        </ItemGroup>
+    </Target>
+
+    <Target Name="_CollectTmlPluginBuilds" DependsOnTargets="_SelectTmlBuildTargets;_GetTmlPluginBuild">
+        <MSBuild Projects="@(_TmlOtherProject)" Targets="_GetTmlPluginBuild" RemoveProperties="TmlVersion;TargetFramework">
+            <Output TaskParameter="TargetOutputs" ItemName="_TmlPluginBuild"/>
+        </MSBuild>
+    </Target>
+
+    <Target Name="_WriteTmlPluginVariants" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="_CollectTmlPluginBuilds"
+            Condition="'$(_TmlMultiTarget)' == 'true' AND '$(_TmlInnerBuild)' != 'true' AND '$(DesignTimeBuild)' != 'true'">
+        <WriteLinesToFile File="$(TargetDir)$(TargetName).tmlvariants" Overwrite="true" WriteOnlyWhenDifferent="true"
+                          Lines="@(_TmlPluginBuild->'%(Framework)|%(GameConstraint)|%(LoaderConstraint)|%(FullPath)')"/>
+        <ItemGroup>
+            <FileWrites Include="$(TargetDir)$(TargetName).tmlvariants"/>
+        </ItemGroup>
+    </Target>
+
+    <Target Name="_GetTmlPluginPackageFiles" DependsOnTargets="ResolveReferences" Returns="@(_TmlPluginPackageFile)">
+        <PropertyGroup>
+            <_TmlPluginFolder>tools/tml-build/$(TargetFramework)</_TmlPluginFolder>
+            <_TmlPluginFolder Condition="'$(_TmlMultiTarget)' == 'true'">tools/tml-build/variants/$(TmlVersion)</_TmlPluginFolder>
+        </PropertyGroup>
+        <ItemGroup>
+            <_TmlPluginPackageFile Include="$(TargetDir)$(TargetName).tmlpluginids" Condition="'@(TmlBuildBootstrapPlugins)' != ''"
+                                   PackagePath="$(_TmlPluginFolder)/$(PackageId).tmlpluginids"/>
+            <_TmlPluginPackageFile Include="$(TargetPath)" PackagePath="$(_TmlPluginFolder)/$(PackageId).dll"/>
+            <_TmlPluginPackageFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'"
+                                   PackagePath="$(_TmlPluginFolder)/"/>
+        </ItemGroup>
+    </Target>
+
+    <Target Name="_PackTmlBootstrapPlugin" DependsOnTargets="_GetTmlPluginPackageFiles">
+        <ItemGroup>
+            <TfmSpecificPackageFile Include="@(_TmlPluginPackageFile)"/>
+        </ItemGroup>
+    </Target>
+
+    <Target Name="_PackTmlPluginVariants" AfterTargets="_PackTmlBootstrapPlugin" DependsOnTargets="_CollectTmlPluginBuilds"
+            Condition="'$(_TmlMultiTarget)' == 'true' AND '$(_TmlInnerBuild)' != 'true'">
+        <MSBuild Projects="@(_TmlOtherProject)" Targets="_GetTmlPluginPackageFiles" RemoveProperties="TmlVersion;TargetFramework">
+            <Output TaskParameter="TargetOutputs" ItemName="TfmSpecificPackageFile"/>
+        </MSBuild>
+        <WriteLinesToFile File="$(IntermediateOutputPath)$(PackageId).tmlvariants" Overwrite="true" WriteOnlyWhenDifferent="true"
+                          Lines="@(_TmlPluginBuild->'%(Framework)|%(GameConstraint)|%(LoaderConstraint)|%(GameTarget)/$(PackageId).dll')"/>
+        <ItemGroup>
+            <TfmSpecificPackageFile Include="$(IntermediateOutputPath)$(PackageId).tmlvariants" PackagePath="tools/tml-build/variants/"/>
         </ItemGroup>
     </Target>
 

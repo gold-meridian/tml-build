@@ -1,8 +1,13 @@
-<Project Sdk="Tomat.Terraria.ModLoader.Sdk/2.1.0">
-    
-    <Import Project="../BootstrapPlugins/Bootstrap.props"/>
+<Project Sdk="Microsoft.NET.Sdk">
 
-    <Target Name="GetBootstrapGameReference" DependsOnTargets="PublicizeAssemblies"
-            Returns="@(ReferencePath->WithMetadataValue('Filename', 'tModLoader')->'%(FullPath)')"/>
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="MonoMod.RuntimeDetour" Version="25.3.2" PrivateAssets="all" ExcludeAssets="runtime"/>
+    </ItemGroup>
 
 </Project>

@@ -1,5 +1,19 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
+    <!-- Infer after Directory.Build.props but before NuGet evaluates
+         framework-specific package imports. -->
+    <PropertyGroup>
+        <CustomAfterDirectoryBuildProps>$(CustomAfterDirectoryBuildProps);$(MSBuildThisFileDirectory)TmlVersion.props</CustomAfterDirectoryBuildProps>
+    </PropertyGroup>
+
+    <!-- Select matching restore output before BuGet assets are imported by
+         Microsoft.Common.props. -->
+    <PropertyGroup Condition="'$(_TmlInnerProject)' == '$(MSBuildProjectFullPath)'">
+        <_TmlInnerBuild>true</_TmlInnerBuild>
+        <TmlVersion>$(_TmlInnerVersion)</TmlVersion>
+        <MSBuildProjectExtensionsPath>$(_TmlInnerExtensions)</MSBuildProjectExtensionsPath>
+    </PropertyGroup>
+
     <PropertyGroup>
         <!-- Private properties. -->
         <!--/nuget-pkg-name/version/Sdk/ -->
@@ -38,6 +52,8 @@
     <ItemGroup>
         <!-- Properties that our source generators need to see. -->
         <CompilerVisibleProperty Include="TmlBuildUseDefaultModImpl"/>
+        <CompilerVisibleProperty Include="TerrariaVersion"/>
+        <CompilerVisibleProperty Include="TmlVersionResolved"/>
     </ItemGroup>
 
     <!-- Import alias props if they exist from a prior restore.  Absent on very

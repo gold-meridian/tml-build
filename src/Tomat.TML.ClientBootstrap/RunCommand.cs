@@ -91,7 +91,7 @@ public sealed class RunCommand : ICommand
         }
         await console.Output.WriteLineAsync("Set working directory: " + Environment.CurrentDirectory);
 
-        var tmod = InstallAssemblyResolver(tmlDir, BinaryName);
+        var (tmod, resolver) = InstallAssemblyResolver(tmlDir, BinaryName);
         await console.Output.WriteLineAsync($"Loaded tModLoader assembly: {tmod}");
 
         var ctx = new LaunchContext(
@@ -114,7 +114,7 @@ public sealed class RunCommand : ICommand
             PluginManifest = manifest,
         };
 
-        LaunchWrapper.PatchAndRun(ctx);
+        LaunchWrapper.PatchAndRun(ctx, resolver);
     }
 
     private string[] GetEnabledPlugins()
@@ -155,7 +155,7 @@ public sealed class RunCommand : ICommand
     private const string rc_ext = ".runtimeconfig.json";
     private const string rc_dev_ext = ".runtimeconfig.dev.json";
 
-    private static Assembly InstallAssemblyResolver(string baseDir, string binaryName)
+    private static (Assembly Game, AssemblyResolver Resolver) InstallAssemblyResolver(string baseDir, string binaryName)
     {
         Console.WriteLine("Setting up assembly resolver...");
 
@@ -242,7 +242,7 @@ public sealed class RunCommand : ICommand
         };
 
         // With everything set up, this should automatically resolve.
-        return Assembly.Load(assemblyName);
+        return (Assembly.Load(assemblyName), resolver);
     }
 
     private static readonly string[] windows_native_formats =

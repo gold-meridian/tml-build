@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using Terraria;
 
 namespace Tomat.TML.ClientBootstrap.Framework;
 
@@ -38,7 +37,7 @@ public abstract class LaunchPlugin
 
 #region Game-specific
     /// <summary>
-    ///     Ran at the start of <see cref="Main.LoadContent" />.
+    ///     Ran at the start of <c>Main.LoadContent</c>.
     /// </summary>
     /// <remarks>
     ///     All enabled plugins have finished applying patches by this point.
