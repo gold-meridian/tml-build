@@ -17,6 +17,7 @@
     <ItemGroup>
         <ProjectReference Include="$(TmlBuildBootstrapProject)"/>
         <_BundledPlugin Include="../BootstrapPlugins/**/Tomat.TML.Bootstrap.*.csproj"/>
+        <_BundledPlugin Remove="../BootstrapPlugins/AssetHotReloading/WithRefresh/*.csproj" Condition="'$(BuildDevPlugins)' == 'false'"/>
         <ProjectReference Include="@(_BundledPlugin)" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"/>
     </ItemGroup>
 
