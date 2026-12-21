@@ -22,8 +22,10 @@
 
     <PropertyGroup>
         <!-- Configures specific tasks the SDK provides. -->
+        <TmlBuildSupportsModReferences>true</TmlBuildSupportsModReferences>
         <TmlBuildMod Condition="'$(TmlBuildBootstrapPlugin)' == 'true'">false</TmlBuildMod>
         <TmlBuildMod Condition="'$(TmlBuildMod)' == ''">true</TmlBuildMod>
+        <TmlBuildIncludeSourceGenerators Condition="'$(TmlBuildIncludeSourceGenerators)' == '' AND '$(TmlBuildAssetProvider)' != '' AND '$(TmlBuildMod)' != 'true'">true</TmlBuildIncludeSourceGenerators>
         <TmlBuildUseShaderCompile Condition="'$(TmlBuildUseShaderCompile)' == ''">$(TmlBuildMod)</TmlBuildUseShaderCompile>
         <TmlBuildUseLocalizationCompiler Condition="'$(TmlBuildUseLocalizationCompiler)' == ''">$(TmlBuildMod)</TmlBuildUseLocalizationCompiler>
         <TmlBuildPackageMod Condition="'$(TmlBuildPackageMod)' == ''">$(TmlBuildMod)</TmlBuildPackageMod>
@@ -99,7 +101,7 @@
     <!-- Include relevant non-code files. -->
     <ItemGroup>
         <!-- build manifests -->
-        <AdditionalFiles Include="build.txt"/>
+        <AdditionalFiles Include="build.txt" Condition="'$(TmlBuildMod)' == 'true' OR Exists('build.txt')"/>
         <!-- <AdditionalFiles Include="TML.Mod.toml"/> -->
 
         <!-- localization -->
@@ -150,6 +152,7 @@
     <ItemGroup Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'">
         <ProjectReference Include="@(TmlAssetGeneratorProject)" OutputItemType="TmlAssetGenerator"/>
         <CompilerVisibleProperty Include="TmlBuildGeneratorManifest"/>
+        <CompilerVisibleProperty Include="TmlBuildAssetProvider" Condition="'$(TmlBuildMod)' != 'true'"/>
     </ItemGroup>
     <Target Name="PrepareTmlAssetGenerators" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun;CoreCompile"
             DependsOnTargets="ResolveProjectReferences" Condition="'$(TmlBuildIncludeSourceGenerators)' == 'true'">
@@ -293,11 +296,19 @@
     <!-- Package the most post-build into a .tmod file. -->
     <UsingTask TaskName="PackageModTask" AssemblyFile="Tomat.TML.Build.MSBuild.dll"/>
     <Target Name="PackageMod" AfterTargets="Build" Condition="'$(TmlBuildPackageMod)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
-        <!-- all of these refs are TODO -->
-        <PackageModTask PackageReferences="@(PackageReferences)"
-                        ProjectReferences="@(_ResolvedProjectReferencePaths)"
-                        ReferencePaths="@(ModReference)"
-                        ModReferences="@(ReferencePath)"
+        <!-- Collect source asset locations to register for hot reloading. -->
+        <PropertyGroup>
+            <_TmlAssetSourceFile>$(MSBuildProjectDirectory)/obj/$(AssemblyName).tmlassets</_TmlAssetSourceFile>
+        </PropertyGroup>
+        <WriteLinesToFile File="$(_TmlAssetSourceFile)" Condition="'@(TmlAssetSource)' != '' OR Exists('$(_TmlAssetSourceFile)')"
+                          Lines="@(TmlAssetSource->'%(AssemblyName)|%(Provider)|%(FullPath)')" WriteOnlyWhenDifferent="true" Overwrite="true"/>
+        <ItemGroup Condition="'@(TmlAssetSource)' != ''">
+            <FileWrites Include="$(_TmlAssetSourceFile)"/>
+        </ItemGroup>
+
+        <PackageModTask ModReferences="@(TmlModReference)"
+                        DllReferences="@(TmlDllReference)"
+                        ModResources="@(TmlModResource)"
                         ProjectDirectory="$(MSBuildProjectDirectory)"
                         OutputPath="$(OutputPath)"
                         AssemblyName="$(AssemblyName)"

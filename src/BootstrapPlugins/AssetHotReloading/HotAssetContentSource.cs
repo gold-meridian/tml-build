@@ -15,15 +15,16 @@ internal sealed class HotAssetContentSource : ContentSource
     }
 
     private readonly string directory;
+    private readonly string prefix;
 
     /// <summary>
     ///     Initializes the content source to read from the base directory
     ///     <paramref name="directory"/>.
     /// </summary>
-    /// <param name="directory">The base directory to read from.</param>
-    public HotAssetContentSource(string directory)
+    public HotAssetContentSource(string directory, string prefix = "")
     {
         this.directory = directory;
+        this.prefix = prefix;
         assetPaths = [];
     }
 
@@ -48,7 +49,13 @@ internal sealed class HotAssetContentSource : ContentSource
     /// </summary>
     public override Stream OpenStream(string fullAssetName)
     {
-        return File.OpenRead(Path.Combine(directory, fullAssetName));
+        var path = fullAssetName.Replace('\\', '/');
+        if (!path.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            throw new FileNotFoundException($"Asset '{path}' does not belong to '{prefix}'");
+        }
+
+        return File.OpenRead(Path.Combine(directory, path[prefix.Length..]));
     }
 
 #if CONTENT_SOURCE_REFRESH

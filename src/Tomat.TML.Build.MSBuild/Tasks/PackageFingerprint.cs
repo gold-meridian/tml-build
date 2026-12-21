@@ -25,7 +25,7 @@ internal static class PackageFingerprint
         return sha.ComputeHash(data);
     }
 
-    public static string Inputs(string name, string[] paths, byte[][] hashes)
+    public static string Inputs(string name, (string Source, string Target)[] paths, byte[][] hashes)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
@@ -36,7 +36,7 @@ internal static class PackageFingerprint
 
         for (var i = 0; i < paths.Length; i++)
         {
-            writer.Write(paths[i]);
+            writer.Write(paths[i].Target);
             writer.Write(hashes[i]);
         }
 

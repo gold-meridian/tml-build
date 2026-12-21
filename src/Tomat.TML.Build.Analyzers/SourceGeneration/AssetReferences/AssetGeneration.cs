@@ -47,6 +47,13 @@ public sealed class AssetGenerationContext
 
     public string RootNamespace { get; }
 
+    /// <summary>
+    ///     An optional type implementing
+    ///     <c>GetAssetKey(string relativePath)</c>.  Designed for portable
+    ///     assemblies.
+    /// </summary>
+    public string? AssetProvider { get; internal init; }
+
     public string ProjectDirectory { get; }
 
     public CancellationToken CancellationToken { get; }
@@ -94,7 +101,15 @@ public readonly record struct AssetFile(
     VariantData? Variants = null
 )
 {
-    internal IReadOnlyList<string> ReservedMemberNames => Generator.GetReservedMemberNames(this);
+    internal IReadOnlyList<string> ReservedMemberNames
+    {
+        get
+        {
+            var names = Generator.GetReservedMemberNames(this);
+
+            return Context.AssetProvider is null ? names : [.. names, "RELATIVE_PATH", "get_KEY"];
+        }
+    }
 
     public string Key => $"{Context.AssemblyName}/{System.IO.Path.ChangeExtension(Path.RelativeOrFullPath, null)}";
 
@@ -104,7 +119,20 @@ public readonly record struct AssetFile(
     /// </summary>
     public string KeyLiteral => SymbolDisplay.FormatLiteral(Key, true);
 
-    // / <summary>Emit the usual KEY, Asset and lazy members for a ReLogic asset.</summary>
+    public string GenerateKeyAccessor(string indent)
+    {
+        if (Context.AssetProvider is not { } provider)
+        {
+            return $"{indent}public const string KEY = {KeyLiteral};";
+        }
+
+        var path = SymbolDisplay.FormatLiteral(System.IO.Path.ChangeExtension(Path.RelativeOrFullPath, null), true);
+        return $"""
+                {indent}public const string RELATIVE_PATH = {path};
+                {indent}public static string KEY => global::{provider}.GetAssetKey(RELATIVE_PATH);
+                """;
+    }
+
     /// <summary>
     ///     Emits the default <c>KEY</c>, <c>Asset</c>, and <c>lazy</c> members
     ///     for a ReLogic <c>Asset{T}</c>.
@@ -114,7 +142,7 @@ public readonly record struct AssetFile(
         var mode = immediateLoad ? ", global::ReLogic.Content.AssetRequestMode.ImmediateLoad" : "";
         return
             $"""
-             {indent}public const string KEY = {KeyLiteral};
+             {GenerateKeyAccessor(indent)}
 
              {indent}public static global::ReLogic.Content.Asset<{type}> Asset => lazy.Value;
 
