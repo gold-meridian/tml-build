@@ -105,11 +105,11 @@ internal sealed class EffectGenerator : AssetGenerator
             VectorTypes:
             [
                 "float",
-                "Microsoft.Xna.Framework.Vector2",
-                "Microsoft.Xna.Framework.Vector3",
-                "Microsoft.Xna.Framework.Vector4",
+                "global::Microsoft.Xna.Framework.Vector2",
+                "global::Microsoft.Xna.Framework.Vector3",
+                "global::Microsoft.Xna.Framework.Vector4",
             ],
-            LargeMatrixType: "Microsoft.Xna.Framework.Matrix",
+            LargeMatrixType: "global::Microsoft.Xna.Framework.Matrix",
             Errors: [],
             Warnings: []
         ),
@@ -123,7 +123,7 @@ internal sealed class EffectGenerator : AssetGenerator
         ),
 
         [SymbolType.Texture] = new ShaderVariableDescription(
-            BaseType: "Microsoft.Xna.Framework.Graphics.Texture?",
+            BaseType: "global::Microsoft.Xna.Framework.Graphics.Texture?",
             VectorTypes: [],
             LargeMatrixType: null,
             Errors: [],
@@ -131,7 +131,7 @@ internal sealed class EffectGenerator : AssetGenerator
         ),
 
         [SymbolType.Texture1D] = new ShaderVariableDescription(
-            BaseType: "Microsoft.Xna.Framework.Graphics.Texture?",
+            BaseType: "global::Microsoft.Xna.Framework.Graphics.Texture?",
             VectorTypes: [],
             LargeMatrixType: null,
             Errors: [],
@@ -139,7 +139,7 @@ internal sealed class EffectGenerator : AssetGenerator
         ),
 
         [SymbolType.Texture2D] = new ShaderVariableDescription(
-            BaseType: "Microsoft.Xna.Framework.Graphics.Texture2D?",
+            BaseType: "global::Microsoft.Xna.Framework.Graphics.Texture2D?",
             VectorTypes: [],
             LargeMatrixType: null,
             Errors: [],
@@ -147,7 +147,7 @@ internal sealed class EffectGenerator : AssetGenerator
         ),
 
         [SymbolType.Texture3D] = new ShaderVariableDescription(
-            BaseType: "Microsoft.Xna.Framework.Graphics.Texture3D?",
+            BaseType: "global::Microsoft.Xna.Framework.Graphics.Texture3D?",
             VectorTypes: [],
             LargeMatrixType: null,
             Errors: [],
@@ -155,7 +155,7 @@ internal sealed class EffectGenerator : AssetGenerator
         ),
 
         [SymbolType.TextureCube] = new ShaderVariableDescription(
-            BaseType: "Microsoft.Xna.Framework.Graphics.TextureCube?",
+            BaseType: "global::Microsoft.Xna.Framework.Graphics.TextureCube?",
             VectorTypes: [],
             LargeMatrixType: null,
             Errors: [],
@@ -208,7 +208,7 @@ internal sealed class EffectGenerator : AssetGenerator
     public override bool Eligible(AssetPath path)
     {
         // TODO: Support XNB again.
-        return path.RelativeOrFullPath.EndsWith(".fxc");
+        return path.RelativeOrFullPath.EndsWith(".fxc", StringComparison.OrdinalIgnoreCase);
         // || path.RelativeOrFullPath.EndsWith(".xnb");
     }
 
@@ -218,15 +218,10 @@ internal sealed class EffectGenerator : AssetGenerator
 
 #pragma warning disable RS1035
         Effect effect;
-        try
+        using (var fs = File.OpenRead(asset.Path.FullPath))
+        using (var reader = new BinaryReader(fs))
         {
-            using var fs = File.OpenRead(asset.Path.FullPath);
-            using var reader = new BinaryReader(fs);
             effect = EffectReader.ReadEffect(reader);
-        }
-        catch (Exception e)
-        {
-            return $"{indent}#error Failed to parse effect file \"{asset.Path.FullPath}\": {e.Message}";
         }
 #pragma warning restore RS1035
 
@@ -243,7 +238,8 @@ internal sealed class EffectGenerator : AssetGenerator
         */
 
         sb.AppendLine($"{indent}[global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]");
-        sb.AppendLine($"{indent}public sealed partial class Parameters : IShaderParameters");
+        var core = $"global::{asset.Context.RootNamespace}.Core";
+        sb.AppendLine($"{indent}public sealed partial class Parameters : {core}.IShaderParameters");
         sb.AppendLine($"{indent}{{");
 
         var samplersWithRegisters = new HashSet<string>();
@@ -283,16 +279,21 @@ internal sealed class EffectGenerator : AssetGenerator
                 typeToUse += "[]?";
             }
 
-            if (typeToUse.StartsWith("HlslSampler"))
+            if (typeToUse.StartsWith("HlslSampler", StringComparison.Ordinal))
             {
                 samplersWithRegisters.Add(param.Value.Name!);
             }
-            else if (typeToUse.StartsWith("Microsoft.Xna.Framework.Graphics.Texture"))
+            else if (typeToUse.StartsWith("global::Microsoft.Xna.Framework.Graphics.Texture", StringComparison.Ordinal))
             {
                 texturesWithRegisters.Add(param.Value.Name!);
             }
 
-            sb.AppendLine($"{indent}    [OriginalHlslType(\"{parameterDef.RealType}\")]");
+            if (typeToUse.StartsWith("Hlsl", StringComparison.Ordinal))
+            {
+                typeToUse = $"{core}.{typeToUse}";
+            }
+
+            sb.AppendLine($"{indent}    [{core}.OriginalHlslTypeAttribute(\"{parameterDef.RealType}\")]");
             sb.AppendLine($"{indent}    public {typeToUse} @{propertyName} {{ get; set; }}");
             sb.AppendLine();
         }
@@ -382,7 +383,7 @@ internal sealed class EffectGenerator : AssetGenerator
         sb.AppendLine($"{indent}    }};");
         sb.AppendLine();
 
-        sb.AppendLine($"{indent}    public void Apply(Microsoft.Xna.Framework.Graphics.EffectParameterCollection parameters, string passName)");
+        sb.AppendLine($"{indent}    public void Apply(global::Microsoft.Xna.Framework.Graphics.EffectParameterCollection parameters, string passName)");
         sb.AppendLine($"{indent}    {{");
         foreach (var param in effect.Parameters)
         {
@@ -487,9 +488,9 @@ internal sealed class EffectGenerator : AssetGenerator
                 continue;
             }
 
-            sb.AppendLine($"{indent}public static WrapperShaderData<Parameters> Create{passes.Name}()");
+            sb.AppendLine($"{indent}public static {core}.WrapperShaderData<Parameters> Create{passes.Name}()");
             sb.AppendLine($"{indent}{{");
-            sb.AppendLine($"{indent}    return new WrapperShaderData<Parameters>(Asset, \"{passes.Name}\");");
+            sb.AppendLine($"{indent}    return new {core}.WrapperShaderData<Parameters>(Asset, \"{passes.Name}\");");
             sb.AppendLine($"{indent}}}");
         }
 

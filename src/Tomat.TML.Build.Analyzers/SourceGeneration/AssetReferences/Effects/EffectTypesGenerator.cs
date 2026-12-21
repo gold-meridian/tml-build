@@ -37,20 +37,19 @@ public sealed class EffectTypesGenerator : IIncrementalGenerator
             $$"""
               #nullable enable
 
-              using Microsoft.Xna.Framework.Graphics;
-              using ReLogic.Content;
-              using Terraria.Graphics.Shaders;
-
               namespace {{rootNamespace}}.Core;
 
               [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
               internal partial interface IShaderParameters
               {
-                  void Apply(EffectParameterCollection parameters, string passName);
+                  void Apply(global::Microsoft.Xna.Framework.Graphics.EffectParameterCollection parameters, string passName);
               }
 
               [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
-              internal sealed partial class WrapperShaderData<TParameters>(Asset<Effect> shader, string passName) : ShaderData(shader, passName)
+              internal sealed partial class WrapperShaderData<TParameters>(
+                  global::ReLogic.Content.Asset<global::Microsoft.Xna.Framework.Graphics.Effect> shader,
+                  string passName
+              ) : global::Terraria.Graphics.Shaders.ShaderData(shader, passName)
                   where TParameters : IShaderParameters, new()
               {
                   public TParameters Parameters { get; } = new();
@@ -82,41 +81,41 @@ public sealed class EffectTypesGenerator : IIncrementalGenerator
               [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
               internal partial struct HlslSampler
               {
-                  public Texture? Texture { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.Texture? Texture { get; set; }
                   
-                  public SamplerState? Sampler { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.SamplerState? Sampler { get; set; }
               }
 
               [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
               internal partial struct HlslSampler1D
               {
-                  public Texture? Texture { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.Texture? Texture { get; set; }
                   
-                  public SamplerState? Sampler { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.SamplerState? Sampler { get; set; }
               }
 
               [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
               internal partial struct HlslSampler2D
               {
-                  public Texture2D? Texture { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.Texture2D? Texture { get; set; }
                   
-                  public SamplerState? Sampler { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.SamplerState? Sampler { get; set; }
               }
 
               [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
               internal partial struct HlslSampler3D
               {
-                  public Texture3D? Texture { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.Texture3D? Texture { get; set; }
                   
-                  public SamplerState? Sampler { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.SamplerState? Sampler { get; set; }
               }
 
               [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
               internal partial struct HlslSamplerCube
               {
-                  public TextureCube? Texture { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.TextureCube? Texture { get; set; }
                   
-                  public SamplerState? Sampler { get; set; }
+                  public global::Microsoft.Xna.Framework.Graphics.SamplerState? Sampler { get; set; }
               }
               """;
     }
