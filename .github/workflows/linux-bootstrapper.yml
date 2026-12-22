@@ -31,7 +31,16 @@ jobs:
         if: matrix.environment == 'Nix'
         run: |
           steam=$(nix-build '<nixpkgs>' -A steam-run-free --no-out-link)
-          test -x "$steam/bin/steam-run"
+          if [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" == 1 ]]; then
+            bwrap=$(nix-build '<nixpkgs>' -A bubblewrap --no-out-link)
+            sudo apparmor_parser -r <<EOF
+          abi <abi/4.0>,
+          profile tml-steam-run "$bwrap/bin/bwrap" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          fi
+          "$steam/bin/steam-run" true
           echo "$steam/bin" >> "$GITHUB_PATH"
           echo "TmlBuildUseSteamRun=true" >> "$GITHUB_ENV"
 
