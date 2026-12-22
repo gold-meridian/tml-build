@@ -1,0 +1,75 @@
+<Project>
+
+    <!-- Visual Studio, Rider, and dotnet watch all have discrepencies in
+         behavior that I try to correct here.  Instead of debugging an
+         Executable we need to make a runnable Project.  This should correct
+         most issues with hot reload behavior. -->
+
+    <PropertyGroup>
+        <!-- Newer versions of tModLoader should correctly select steam-run on
+             Nix, but we need to support it even on older versions. -->
+        <TmlBuildUseSteamRun Condition="'$(TmlBuildUseSteamRun)' == '' and ('$(ExecutablePath)' == 'steam-run' or Exists('/etc/NIXOS'))">true</TmlBuildUseSteamRun>
+
+        <!-- Rider forcefully inserts the mod assembly when RunCommand is dotnet
+             even though Visual Studio doesn't, so we need to use the
+             bootstrapper as an intermediary to unify behavior. -->
+        <AppHostRuntimeIdentifier Condition="'$(TmlBuildUseSteamRun)' != 'true' and '$(AppHostRuntimeIdentifier)' == '' and '$(UseAppHost)' != 'true'">$(NETCoreSdkRuntimeIdentifier)</AppHostRuntimeIdentifier>
+        <_TmlLauncherDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'tml-bootstrap'))</_TmlLauncherDir>
+        <_TmlLauncher>$(_TmlLauncherDir)Tomat.TML.ClientBootstrap</_TmlLauncher>
+        <_TmlLauncher Condition="'$(OS)' == 'Windows_NT'">$(_TmlLauncher).exe</_TmlLauncher>
+        <_TmlLauncher Condition="'$(TmlBuildUseSteamRun)' == 'true'">$(_TmlLauncherDir)Tomat.TML.ClientBootstrap.sh</_TmlLauncher>
+        <RunCommand>$(_TmlLauncher)</RunCommand>
+    </PropertyGroup>
+
+    <!-- Create the app host to run the bootstrapper.  This is necessary because
+         we need to support launching the bootstrapper with the right .NET
+         runtime, consistently. -->
+    <Target Name="_CreateTmlLauncher" Condition="'$(TmlBuildUseSteamRun)' != 'true'" DependsOnTargets="ResolveFrameworkReferences"
+            Inputs="$(AppHostSourcePath);$(MSBuildThisFileFullPath);$(TmlBuildBootstrapRoot)Tomat.TML.ClientBootstrap.dll" Outputs="$(_TmlLauncher)">
+        <Error Condition="!Exists('$(AppHostSourcePath)')" Text="Cannot find the .NET apphost for $(AppHostRuntimeIdentifier) to launch tModLoader."/>
+        <MakeDir Directories="$(_TmlLauncherDir)"/>
+        <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                       AppHostDestinationPath="$(_TmlLauncher)"
+                       IntermediateAssembly="$(TmlBuildBootstrapRoot)Tomat.TML.ClientBootstrap.dll"
+                       AppBinaryName="Tomat.TML.ClientBootstrap.dll"
+                       EnableMacOSCodeSign="$([MSBuild]::IsOSPlatform('OSX'))"/>
+    </Target>
+
+    <!-- If steam-run is being used, we need to keep system dotnet inside it so
+         the Nix runtime can be found. -->
+    <Target Name="_CreateTmlSteamLauncher" Condition="'$(TmlBuildUseSteamRun)' == 'true'"
+            Inputs="$(MSBuildThisFileFullPath)" Outputs="$(_TmlLauncher)">
+        <MakeDir Directories="$(_TmlLauncherDir)"/>
+        <WriteLinesToFile File="$(_TmlLauncher)" Overwrite="true"
+                          Lines="#!/bin/sh;exec steam-run dotnet &quot;${0%/*}/Tomat.TML.ClientBootstrap.dll&quot; &quot;$@&quot;"/>
+        <Exec WorkingDirectory="$(_TmlLauncherDir)" Command="chmod +x Tomat.TML.ClientBootstrap.sh"/>
+    </Target>
+
+    <!-- An up-to-date tModLoader install already lints for this. -->
+    <Target Name="_CheckTmlSteamRun" Condition="'$(TmlBuildUseSteamRun)' == 'true' and '$(SteamRunCheck)' == ''">
+        <Exec Command="command -v steam-run" IgnoreExitCode="true" StandardOutputImportance="Low">
+            <Output TaskParameter="ExitCode" PropertyName="_TmlSteamRunCheck"/>
+        </Exec>
+        <Warning Condition="'$(_TmlSteamRunCheck)' != '0'" Text="To debug mods on NixOS, add the 'steam-run' package to your system environment."/>
+    </Target>
+
+    <Target Name="PrepareTmlLauncher" BeforeTargets="CopyFilesToOutputDirectory"
+            DependsOnTargets="_CheckTmlSteamRun;_CreateTmlSteamLauncher;_CreateTmlLauncher" Condition="'$(DesignTimeBuild)' != 'true'">
+        <!-- Need to copy over real bootstrapper files now as well as the
+             runtime config. -->
+        <ItemGroup>
+            <_TmlLauncherFile Include="$(TmlBuildBootstrapRoot)**/*"
+                              Exclude="$(TmlBuildBootstrapRoot)Tomat.TML.ClientBootstrap;$(TmlBuildBootstrapRoot)Tomat.TML.ClientBootstrap.exe;$(TmlBuildBootstrapRoot)Tomat.TML.ClientBootstrap.runtimeconfig.json"/>
+            <FileWrites Include="$(_TmlLauncher)"/>
+        </ItemGroup>
+        <Copy SourceFiles="@(_TmlLauncherFile)" SkipUnchangedFiles="true"
+              DestinationFiles="@(_TmlLauncherFile->'$(_TmlLauncherDir)%(RecursiveDir)%(Filename)%(Extension)')">
+            <Output TaskParameter="CopiedFiles" ItemName="FileWrites"/>
+        </Copy>
+        <Copy SourceFiles="$(tMLSteamPath)$(tMLName).runtimeconfig.json" SkipUnchangedFiles="true"
+              DestinationFiles="$(_TmlLauncherDir)Tomat.TML.ClientBootstrap.runtimeconfig.json">
+            <Output TaskParameter="CopiedFiles" ItemName="FileWrites"/>
+        </Copy>
+    </Target>
+
+</Project>

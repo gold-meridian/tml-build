@@ -1,5 +1,6 @@
-<Project Sdk="Microsoft.NET.Sdk" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
+    <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk"/>
     <Import Project="TmlBuildTargets.targets"/>
 
     <!-- Default settings for mods and related projects. -->
@@ -346,5 +347,10 @@
             <AdditionalFiles Include="**/*.fxc" Exclude="@(AdditionalFiles)"/>
         </ItemGroup>
     </Target>
+
+    <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk"/>
+    <!-- Import after Microsoft.NET.Sdk so IntermediateOutputPath is
+         finalized -->
+    <Import Project="Launcher.targets" Condition="'$(TmlBuildGenerateLaunchSettings)' == 'true' and '$(IsCrossTargetingBuild)' != 'true'"/>
 
 </Project>

@@ -61,6 +61,7 @@ public sealed class LaunchSettingsTask : BaseTask
             void UpdateProfile(string name, string mode)
             {
                 var profile = (JObject)(profiles[name] ??= new JObject());
+                profile.Remove("executablePath");
                 profile.Merge(MakeLaunchSettings(mode));
             }
         }
@@ -74,9 +75,6 @@ public sealed class LaunchSettingsTask : BaseTask
         {
             var settings = new List<string>
             {
-                "exec", "--runtimeconfig", "\"$(tMLSteamPath)$(tMLName).runtimeconfig.json\"",
-                "Tomat.TML.ClientBootstrap.dll",
-
                 // The working directory to change to.
                 "--working-directory", "\"$(tMLSteamPath).\"",
 
@@ -101,8 +99,7 @@ public sealed class LaunchSettingsTask : BaseTask
 
             return new JObject
             {
-                ["commandName"] = "Executable",
-                ["executablePath"] = "$(DotNetName)",
+                ["commandName"] = "Project",
                 ["commandLineArgs"] = string.Join(" ", settings),
                 ["workingDirectory"] = "$(TmlBuildBootstrapRoot)",
             };
