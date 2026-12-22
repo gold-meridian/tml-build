@@ -11,36 +11,71 @@ permissions:
 
 jobs:
   test:
+    name: Linux bootstrapper (${{ matrix.environment }})
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [Ubuntu, Nix]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.environment == 'Nix' && 30 || 15 }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
           persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+        if: matrix.environment == 'Nix'
+        with:
+          nix_path: nixpkgs=channel:nixos-26.05
+      - name: Install steam-run
+        if: matrix.environment == 'Nix'
+        run: |
+          steam=$(nix-build '<nixpkgs>' -A steam-run-free --no-out-link)
+          test -x "$steam/bin/steam-run"
+          echo "$steam/bin" >> "$GITHUB_PATH"
+          echo "TmlBuildUseSteamRun=true" >> "$GITHUB_ENV"
+
       - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: |
             8.0.x
             10.0.x
 
-      - name: Build the bootstrapper for stable tModLoader
-        run: dotnet build src/Tomat.TML.ClientBootstrap -c Release -p:BuildDevPlugins=false
-
-      - name: Launch a headless server and compile a mod
+      - name: Build the local SDK and generate launcher
         run: |
-          version=$(dotnet msbuild src/Tomat.TML.ClientBootstrap -nologo -getProperty:TmlVersionResolved)
-          sdk=$(dotnet msbuild src/Tomat.TML.ClientBootstrap -nologo -getProperty:TmlBuildVersion)
-          game=$(dotnet msbuild src/Tomat.TML.ClientBootstrap -nologo -getProperty:tMLSteamPath)
-          natives="$PWD/src/Tomat.Terraria.ModLoader.Sdk/SdkSource/native"
+          dotnet build src/Tomat.Terraria.ModLoader.Sdk -c Release -p:BuildDevPlugins=false -p:GeneratePackageOnBuild=false
+          dotnet build src/Tomat.TML.TestMod -c Release -p:TmlBuildPackageMod=false
+
+      - name: Compile test mod and launch headless server through bootstrapper
+        working-directory: src/Tomat.TML.TestMod
+        run: |
+          property() {
+            dotnet msbuild -nologo -p:Configuration=Release "-getProperty:$1"
+          }
+
+          launcher=$(property RunCommand)
+          game=$(property tMLSteamPath)
+          version=$(property TmlVersionResolved)
+          sdk=$(property TmlBuildSdkVersion)
+          natives=$(property TmlBuildNativeRoot)
+          test -x "$launcher"
+          if [[ "$TmlBuildUseSteamRun" == true ]]; then
+            [[ "${launcher##*/}" == Tomat.TML.ClientBootstrap.sh ]]
+          else
+            [[ "${launcher##*/}" == Tomat.TML.ClientBootstrap ]]
+          fi
+          cmp "${launcher%.sh}.runtimeconfig.json" "$game/tModLoader.runtimeconfig.json"
+
           mod="$RUNNER_TEMP/EnsureRuns"
           save="$RUNNER_TEMP/save"
           mkdir -p "$mod" "$save/Mods"
           printf '%s\n' 'displayName = EnsureRuns' 'author = Test' 'version = 0.1' > "$mod/build.txt"
           echo 'using Terraria.ModLoader; namespace EnsureRuns; public sealed class EnsureRunsMod : Mod { }' > "$mod/EnsureRuns.cs"
 
-          cd src/Tomat.TML.ClientBootstrap/bin/Release/net8.0
-          dotnet exec --runtimeconfig "$game/tModLoader.runtimeconfig.json" Tomat.TML.ClientBootstrap.dll \
+          cd "$(property TmlBuildBootstrapRoot)"
+          "$launcher" \
             --working-directory "$game/." --binary tModLoader.dll --mode server --mod EnsureRuns \
             --sdk-natives-directory "$natives/." --tml-build-version "$sdk" \
             --tml-version "$version" --tml-version-resolved "$version" --features tomat.enablemod \
